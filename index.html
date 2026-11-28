@@ -547,10 +547,30 @@
       background-color: #f0f6f2 !important;
       color: #141212 !important;
     }
+    [data-theme="light"] #card-scanner-modal #scanner-status-text,
+    html.light #card-scanner-modal #scanner-status-text {
+      color: #475569 !important;
+    }
+    [data-theme="light"] #card-scanner-modal button.hover\:text-white:hover,
+    html.light #card-scanner-modal button.hover\:text-white:hover {
+      color: #0f172a !important;
+    }
+    [data-theme="light"] #modal-add-card [id^="ocr-success-pill"],
+    [data-theme="light"] #view-card-manager [id^="ocr-success-pill"],
+    html.light #modal-add-card [id^="ocr-success-pill"],
+    html.light #view-card-manager [id^="ocr-success-pill"] {
+      background-color: #ecfdf5 !important;
+      border-color: #6ee7b7 !important;
+      color: #047857 !important;
+    }
     [data-theme="light"] #mb-undo-banner,
     html.light #mb-undo-banner {
       background-color: #ecfdf5 !important;
       border-color: #a7f3d0 !important;
+      color: #065f46 !important;
+    }
+    [data-theme="light"] #mb-undo-banner #mb-undo-banner-text,
+    html.light #mb-undo-banner #mb-undo-banner-text {
       color: #065f46 !important;
     }
     [data-theme="light"] #mb-undo-banner #mb-undo-banner-text,
@@ -1554,6 +1574,47 @@
       background-color: #e2e8f0 !important;
       color: #1e293b !important;
     }
+    [data-theme="light"] #benefit-rules-sheet .bg-neutral-800\/40,
+    html.light #benefit-rules-sheet .bg-neutral-800\/40 {
+      background-color: #f1f5f9 !important;
+      color: #334155 !important;
+    }
+    [data-theme="light"] #benefit-rules-sheet button.hover\:text-white:hover,
+    html.light #benefit-rules-sheet button.hover\:text-white:hover {
+      color: #0f172a !important;
+    }
+    [data-theme="light"] #voucher-detail-sheet .bg-neutral-800\/80,
+    html.light #voucher-detail-sheet .bg-neutral-800\/80 {
+      background-color: #e2e8f0 !important;
+      color: #475569 !important;
+      border-color: #cbd5e1 !important;
+    }
+    [data-theme="light"] #voucher-detail-sheet .text-rose-300,
+    html.light #voucher-detail-sheet .text-rose-300 {
+      color: #be123c !important;
+    }
+    [data-theme="light"] #voucher-detail-sheet .text-amber-400,
+    html.light #voucher-detail-sheet .text-amber-400 {
+      color: #b45309 !important;
+    }
+    [data-theme="light"] #modal-sale .text-emerald-400,
+    [data-theme="light"] #view-income-tracker .text-emerald-400,
+    [data-theme="light"] #nav-drawer-panel .text-emerald-400,
+    html.light #modal-sale .text-emerald-400,
+    html.light #view-income-tracker .text-emerald-400,
+    html.light #nav-drawer-panel .text-emerald-400 {
+      color: #047857 !important;
+    }
+    [data-theme="light"] #modal-charge .text-rose-400,
+    [data-theme="light"] #view-income-tracker .text-rose-400,
+    html.light #modal-charge .text-rose-400,
+    html.light #view-income-tracker .text-rose-400 {
+      color: #be123c !important;
+    }
+    [data-theme="light"] #nav-drawer-panel .text-amber-400,
+    html.light #nav-drawer-panel .text-amber-400 {
+      color: #b45309 !important;
+    }
     [data-theme="light"] #benefit-rules-sheet .bg-neutral-950\/40,
     html.light #benefit-rules-sheet .bg-neutral-950\/40 {
       background-color: #f1f5f9 !important;
@@ -1759,6 +1820,30 @@
     html.light #view-bank-accounts .bank-subheader-bar {
       background-color: #ffffff !important;
       border-bottom-color: rgba(0, 0, 0, 0.08) !important;
+    }
+    [data-theme="light"] #view-bank-accounts .member-chip.inactive .bg-neutral-800,
+    [data-theme="light"] #view-bank-accounts .bank-chip.inactive .bg-neutral-800,
+    html.light #view-bank-accounts .member-chip.inactive .bg-neutral-800,
+    html.light #view-bank-accounts .bank-chip.inactive .bg-neutral-800 {
+      background-color: #e2e8f0 !important;
+      color: #334155 !important;
+    }
+    [data-theme="light"] #view-bank-accounts #bank-accounts-card-list .text-neutral-300,
+    html.light #view-bank-accounts #bank-accounts-card-list .text-neutral-300 {
+      color: #334155 !important;
+    }
+    [data-theme="light"] #view-bank-accounts #bank-accounts-card-list .text-neutral-400,
+    html.light #view-bank-accounts #bank-accounts-card-list .text-neutral-400 {
+      color: #64748b !important;
+    }
+    [data-theme="light"] #view-bank-accounts #bank-accounts-card-list > .bg-neutral-900\/60,
+    html.light #view-bank-accounts #bank-accounts-card-list > .bg-neutral-900\/60 {
+      background-color: #ffffff !important;
+      border-color: #e2e8f0 !important;
+    }
+    [data-theme="light"] #view-bank-accounts #bank-accounts-card-list > .bg-neutral-900\/60 h3.text-white,
+    html.light #view-bank-accounts #bank-accounts-card-list > .bg-neutral-900\/60 h3.text-white {
+      color: #0f172a !important;
     }
 
     /* Carousel 1: Member Pill Chips */
@@ -2608,17 +2693,7 @@
       </div>
     </header>
 
-    <!-- 10-Second Undo Banner -->
-    <div id="mb-undo-banner" class="hidden mx-3 mt-2 p-2.5 rounded-xl bg-emerald-950/90 border border-emerald-500/40 shadow-2xl flex items-center justify-between text-xs text-white backdrop-blur-md transition-all z-30">
-      <div class="flex items-center gap-2 truncate">
-        <svg aria-hidden="true" class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-        <span id="mb-undo-banner-text" class="truncate text-[11px] font-medium text-emerald-200">Voucher marked as Redeemed & moved to Sheet</span>
-      </div>
-      <button id="mb-undo-banner-btn" onclick="triggerUndoLast()" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#0C8C46] text-white font-bold text-[11px] hover:bg-emerald-600 active:scale-95 transition-all shadow flex items-center gap-1">
-        <svg aria-hidden="true" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg>
-        <span>Undo (3s)</span>
-      </button>
-    </div>
+    <!-- Undo Banner moved to global viewport portal outside #mobile-app-container -->
 
     <!-- Top Deck Selector (Card-Style Horizontal Brand Pass Deck) -->
     <div id="mb-deck-selector" class="p-2.5 shrink-0 flex gap-2 overflow-x-auto no-scrollbar bg-black border-b border-neutral-800 z-20">
@@ -2641,7 +2716,7 @@
             <span class="px-1.5 py-0.2 rounded-full text-[9px] bg-black/30 text-white font-bold" id="mb-sub-count-tagged">0</span>
           </button>
           <button onclick="setIngestFilter('untagged')" id="mb-subfilter-untagged" class="px-2.5 py-1 rounded-lg text-[10.5px] font-bold text-neutral-400 hover:text-white transition-all flex items-center gap-1.5">
-            <svg aria-hidden="true" class="w-3.5 h-3.5 inline-block text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <svg aria-hidden="true" class="w-3.5 h-3.5 inline-block text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
             <span>Untagged</span>
             <span class="px-1.5 py-0.2 rounded-full text-[9px] bg-amber-400 text-black font-black" id="mb-sub-count-untagged">0</span>
           </button>
@@ -3016,8 +3091,8 @@
   <!-- ======================================================== -->
   <!-- BENEFIT RULES & MATRIX iOS BOTTOM SHEET MODAL            -->
   <!-- ======================================================== -->
-  <div id="benefit-rules-backdrop" onclick="closeBenefitRulesModal()" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm transition-opacity duration-200"></div>
-  <div id="benefit-rules-sheet" class="hidden fixed bottom-0 left-0 right-0 max-h-[88%] z-50 p-3 sm:p-4 transition-transform duration-250 ease-out flex justify-center pointer-events-none">
+  <div id="benefit-rules-backdrop" onclick="closeBenefitRulesModal()" class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm transition-opacity duration-200"></div>
+  <div id="benefit-rules-sheet" class="hidden fixed bottom-0 left-0 right-0 max-h-[88%] z-[60] p-3 sm:p-4 transition-transform duration-250 ease-out flex justify-center pointer-events-none">
     <div class="w-full max-w-lg bg-[#181617] border border-neutral-700/80 rounded-3xl p-5 shadow-[0_-12px_45px_rgba(0,0,0,0.9)] space-y-3.5 pointer-events-auto backdrop-blur-2xl flex flex-col overflow-hidden max-h-[85vh]">
       <!-- Drag handle -->
       <div class="w-10 h-1 bg-neutral-600 rounded-full mx-auto -mt-1 mb-1 shrink-0"></div>
@@ -3720,6 +3795,18 @@
     </div>
   </div>
 
+  <!-- Global 3-Second Undo Banner Portal (visible across Vouchers, Cards, Banks & Income) -->
+  <div id="mb-undo-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-[448px] p-2.5 rounded-xl bg-emerald-950/95 border border-emerald-500/40 shadow-2xl flex items-center justify-between text-xs text-white backdrop-blur-md transition-all z-[65]">
+    <div class="flex items-center gap-2 truncate">
+      <svg aria-hidden="true" class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+      <span id="mb-undo-banner-text" class="truncate text-[11px] font-medium text-emerald-200">Voucher marked as Redeemed & moved to Sheet</span>
+    </div>
+    <button id="mb-undo-banner-btn" onclick="triggerUndoLast()" class="shrink-0 px-2.5 py-1 rounded-lg bg-[#0C8C46] text-white font-bold text-[11px] hover:bg-emerald-600 active:scale-95 transition-all shadow flex items-center gap-1">
+      <svg aria-hidden="true" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg>
+      <span>Undo (3s)</span>
+    </button>
+  </div>
+
   <!-- Notification Toast (Removed per user request: redundant overlay) -->
 
   <!-- ======================================================== -->
@@ -3845,14 +3932,14 @@
               </span>
               <svg aria-hidden="true" class="w-4 h-4 text-[var(--theme-text-sub)] shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
             </button>
-            <button id="drawer-gmail-scan-btn" onclick="triggerManualGmailScan()" class="w-full p-2.5 text-left hover:bg-[var(--theme-card-subtle)] active:bg-neutral-800 flex items-center justify-between active:scale-[0.98] transition-all duration-75 cursor-pointer">
+            <button id="drawer-gmail-scan-btn" onclick="triggerManualGmailScan()" class="w-full p-2.5 text-left hover:bg-[var(--theme-card-subtle)] active:bg-[var(--theme-card-subtle)] flex items-center justify-between active:scale-[0.98] transition-all duration-75 cursor-pointer">
               <span class="flex items-center gap-2">
                 <svg aria-hidden="true" id="drawer-gmail-icon" class="w-3.5 h-3.5 text-amber-400 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
                 <span id="drawer-gmail-label">Scan RuPay Emails</span>
               </span>
               <span class="text-[9px] px-1.5 py-0.5 rounded-full font-mono-apple font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">Force</span>
             </button>
-            <button id="drawer-sync-btn" onclick="triggerDrawerSync()" class="w-full p-2.5 text-left hover:bg-[var(--theme-card-subtle)] active:bg-neutral-800 flex items-center justify-between active:scale-[0.98] transition-all duration-75 cursor-pointer">
+            <button id="drawer-sync-btn" onclick="triggerDrawerSync()" class="w-full p-2.5 text-left hover:bg-[var(--theme-card-subtle)] active:bg-[var(--theme-card-subtle)] flex items-center justify-between active:scale-[0.98] transition-all duration-75 cursor-pointer">
               <span class="flex items-center gap-2">
                 <svg aria-hidden="true" id="drawer-sync-spinner" class="w-3.5 h-3.5 text-neutral-400 transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
                 <span id="drawer-sync-label">Sync Cloud Database</span>
@@ -4053,10 +4140,14 @@
     async function deriveKeyFromSession(sessionSecret, saltBytes) {
       if (!sessionSecret) return null;
       const secretFingerprint = String(sessionSecret).slice(-16);
+      const saltFingerprint = (saltBytes && saltBytes.length)
+        ? Array.from(saltBytes).map(b => b.toString(16).padStart(2, '0')).join('')
+        : 'nosalt';
+      const cacheKeyHash = `${secretFingerprint}:${saltFingerprint}`;
       try {
         const cachedHash = sessionStorage.getItem('rupay_session_key_hash');
         const cachedJwkStr = sessionStorage.getItem('rupay_session_key_jwk');
-        if (cachedJwkStr && cachedHash === secretFingerprint) {
+        if (cachedJwkStr && cachedHash === cacheKeyHash) {
           const jwk = JSON.parse(cachedJwkStr);
           return await crypto.subtle.importKey(
             "jwk",
@@ -4092,7 +4183,7 @@
       try {
         const exportedJwk = await crypto.subtle.exportKey("jwk", derivedKey);
         sessionStorage.setItem('rupay_session_key_jwk', JSON.stringify(exportedJwk));
-        sessionStorage.setItem('rupay_session_key_hash', secretFingerprint);
+        sessionStorage.setItem('rupay_session_key_hash', cacheKeyHash);
       } catch (_) {}
 
       return derivedKey;
@@ -4362,13 +4453,25 @@
         const raw = sessionStorage.getItem('rupay_l1_view_cache');
         if (!raw) return false;
         const cache = JSON.parse(raw);
-        if (!cache || !Array.isArray(cache.vouchers) || cache.vouchers.length === 0) return false;
+        if (!cache || typeof cache !== 'object') return false;
+        const hasData = (Array.isArray(cache.vouchers) && cache.vouchers.length > 0) ||
+          (Array.isArray(cache.cards) && cache.cards.length > 0) ||
+          (Array.isArray(cache.staging) && cache.staging.length > 0) ||
+          (Array.isArray(cache.redeemed) && cache.redeemed.length > 0) ||
+          (Array.isArray(cache.bankAccounts) && cache.bankAccounts.length > 0) ||
+          (cache.income && Array.isArray(cache.income.ledger) && cache.income.ledger.length > 0);
+        if (!hasData) return false;
 
         state.vouchers = cache.vouchers || [];
         state.cards = cache.cards || [];
         state.staging = cache.staging || [];
         if (cache.income) state.income = cache.income;
-        if (cache.accounts) state.accounts = cache.accounts;
+        if (Array.isArray(cache.accounts)) {
+          state.accounts = cache.accounts.map(a => ({
+            ...a,
+            lastRedeemed: a.lastRedeemed ? new Date(a.lastRedeemed) : null
+          }));
+        }
         if (cache.bankAccounts) state.bankAccounts = cache.bankAccounts;
         if (Array.isArray(cache.redeemed)) redeemedList = cache.redeemed;
         if (Array.isArray(cache.shared)) sharedActivity = cache.shared;
@@ -5449,15 +5552,24 @@
         }
       };
 
-      const unquarantineLoadedState = () => {
-        (state.cards || []).forEach(c => {
-          if (c.cardNumber && c.status === 'ACTIVE') UniversalMutationJournal.unquarantine(c.cardNumber);
+      const applyLoadedQuarantine = () => {
+        state.cards = (state.cards || []).filter(c => {
+          const num = String(c.cardNumber || '').replace(/['\s]/g, '').trim();
+          return !num || !isCardQuarantined(num);
         });
-        (state.vouchers || []).forEach(v => {
-          if (v.status === 'ACTIVE') {
-            if (v.code && v.code !== '-' && v.code.toUpperCase() !== 'PENDING') UniversalMutationJournal.unquarantine(v.code);
-            if (v.bookingId && v.bookingId !== '-' && !v.bookingId.startsWith('#')) UniversalMutationJournal.unquarantine(v.bookingId);
-          }
+        state.vouchers = (state.vouchers || []).filter(v => {
+          const c = String(v.code || '').replace(/^'/, '').trim().toUpperCase();
+          const b = String(v.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+          if (c && c !== '-' && c !== 'PENDING' && isIdentifierQuarantined(c, 'voucher')) return false;
+          if (b && b !== '-' && !b.startsWith('#') && isIdentifierQuarantined(b, 'voucher')) return false;
+          return true;
+        });
+        state.staging = (state.staging || []).filter(s => {
+          const b = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+          const c = String(s.code || '').replace(/^'/, '').trim().toUpperCase();
+          if (b && b !== '-' && !b.startsWith('#') && isIdentifierQuarantined(b, 'staging')) return false;
+          if (c && c !== '-' && c !== 'PENDING' && isIdentifierQuarantined(c, 'staging')) return false;
+          return true;
         });
       };
 
@@ -5502,7 +5614,7 @@
           applyDecryptedStaging(decryptedStaging);
         }
 
-        unquarantineLoadedState();
+        applyLoadedQuarantine();
         switchWorkspace(savedWorkspace);
         updateDrawerCardCount();
 
@@ -5543,7 +5655,7 @@
             if (decryptedIncome && Array.isArray(decryptedIncome.ledger)) state.income = decryptedIncome;
             if (decryptedBankAccounts && decryptedBankAccounts.length) state.bankAccounts = decryptedBankAccounts;
           }
-          unquarantineLoadedState();
+          applyLoadedQuarantine();
           persistL1ViewCache();
           updateDrawerCardCount();
           if (state.activeWorkspace !== savedWorkspace) {
@@ -5574,6 +5686,9 @@
     async function lockVault(force = false) {
       const isDevUnlock = isDevEnvironment();
       if (isDevUnlock && !force) return;
+      if (typeof stopLiveCameraStream === 'function') {
+        try { stopLiveCameraStream(); } catch (_) {}
+      }
       securityState.isUnlocked = false;
       securityState.enteredPin = '';
       clearOtpInput();
@@ -6441,6 +6556,10 @@
         showToast('Voucher not found');
         return;
       }
+      if (!isStaging && isVoucherRedeemed(act)) {
+        showToast('Voucher has already been redeemed');
+        return;
+      }
 
       if (isStaging && isIngestedVoucherSold(act)) {
         showToast('Sale already marked and logged to RuPay Income');
@@ -6595,8 +6714,8 @@
       // Snapshots for SG4 rollback
       const prevStaging = (state.staging || []).map(s => ({ ...s }));
       const prevVouchers = state.vouchers.map(x => ({ ...x }));
-      const prevRedeemed = [...redeemedList];
-      const prevIncomeLedger = [...(state.income?.ledger || [])];
+      const prevRedeemed = redeemedList.map(x => ({ ...x }));
+      const prevIncomeLedger = (state.income?.ledger || []).map(x => ({ ...x }));
 
       // SG1 & SG2: Quarantine identifier & journal entry ONLY if voucher is leaving vault
       if (!isStagingNotArrived) {
@@ -6943,13 +7062,16 @@
     }
 
     function logSharedActivity(code, brand, amount, pin, platform = 'WhatsApp', bookingId = '') {
-      const cleanCode = (code && code !== 'Pending' && code !== '-') ? String(code).trim() : '';
-      const cleanBid = (bookingId || '').trim();
-      const effectiveId = cleanCode || cleanBid || (code ? String(code).trim() : '');
+      const rawCodeStr = String(code || '').replace(/^'/, '').trim();
+      const isPlaceholder = !rawCodeStr || /^(PENDING|PENDING_REVALIDATION|PENDING REVALIDATION|REVALIDATED|PROCESSING|-)$/i.test(rawCodeStr);
+      const cleanCode = !isPlaceholder ? rawCodeStr : '';
+      const cleanBid = String(bookingId || '').replace(/^'/, '').trim();
+      const effectiveId = cleanCode || cleanBid || rawCodeStr;
       if (!effectiveId) return;
 
-      UniversalMutationJournal.remove(effectiveId);
-      UniversalMutationJournal.remove('shared-' + effectiveId);
+      const prevSharedSnapshot = sharedActivity.map(s => ({ ...s }));
+      UniversalMutationJournal.remove(effectiveId, 'TOMBSTONE_HIDE');
+      UniversalMutationJournal.remove('shared-' + effectiveId, 'TOMBSTONE_HIDE');
       const timeStr = nowIST();
       const existingIdx = sharedActivity.findIndex(s => {
         if (cleanCode && s.code === cleanCode) return true;
@@ -6957,7 +7079,7 @@
         return false;
       });
       const entry = {
-        code: cleanCode || (cleanBid ? 'Pending' : (code || '')),
+        code: cleanCode || (cleanBid ? 'Pending' : (rawCodeStr || '')),
         bookingId: cleanBid,
         brand: brand || 'Voucher',
         amount: Number(amount) || 0,
@@ -6979,7 +7101,6 @@
       renderVault();
 
       // Cloud Persistence: Shared_Activity tab in Google Sheets with rollback handler (SG4)
-      const prevSharedSnapshot = [...sharedActivity];
       apiFetch('LOG_SHARED', {
         code: entry.code,
         bookingId: cleanBid,
@@ -7568,6 +7689,7 @@
           items: pending.items || [],
           byBrand: pending.byBrand || {},
           codes: pending.codes,
+          bookingIds: pending.bookingIds || [],
           brandName: pending.brandName || '',
           timestampMs: Date.now()
         });
@@ -7614,18 +7736,12 @@
             continue;
           }
           try {
-            // Option B: Single Consolidated Batch Payload (zero lock collisions) with rollback handler (SG4)
-            const rollbackBatchRedeem = () => {
-              if (item.codes) {
-                (Array.isArray(item.codes) ? item.codes : [item.codes]).forEach(c => {
-                  UniversalMutationJournal.unquarantine(c);
-                });
-              }
-            };
+            // Option B: Single Consolidated Batch Payload (keep quarantine intact if backend retry defers)
             const res = await apiFetch('MOVE_TO_REDEEMED', {
               items: items,
-              codes: item.codes || []
-            }, { silent: true, rollback: rollbackBatchRedeem });
+              codes: item.codes || [],
+              bookingIds: item.bookingIds || []
+            }, { silent: true, noRollbackToast: true });
             if (res && res.error) {
               console.warn('[Uncommitted Redeems] Backend error:', res.error);
               continue;
@@ -8007,6 +8123,17 @@
       }
     }
 
+    function matchesActiveSearch(item) {
+      const q = (state.searchQuery || '').trim().toLowerCase();
+      if (!q) return true;
+      const cleanQ = q.replace(/^'/, '');
+      const fields = [item.brand, item.targetBrand, item.code, item.bookingId, item.account, item.card, item.pin];
+      return fields.some(f => {
+        const s = String(f || '').replace(/^'/, '').toLowerCase();
+        return s.includes(q) || (cleanQ && s.includes(cleanQ));
+      });
+    }
+
     function triggerClearTrashAction() {
       const normActive = normalizeBrandKey(state.activeFilterBrand);
       const nowMs = Date.now();
@@ -8018,7 +8145,8 @@
         const visibleIngested = (state.staging || []).filter(s => {
           if (s.displayInUI === false) return false;
           const tagged = isCardTagged(s.card);
-          return state.ingestFilter === 'tagged' ? tagged : !tagged;
+          const tabOk = state.ingestFilter === 'tagged' ? tagged : !tagged;
+          return tabOk && matchesActiveSearch(s);
         });
         if (state.isSelectMode) {
           targets = visibleIngested.filter(s => state.selectedIds.has(s.id) || state.selectedIds.has(s.bookingId) || state.selectedIds.has(s.code));
@@ -8035,7 +8163,7 @@
         }
       } else if (normActive === 'Redeemed') {
         context = 'redeemed';
-        const visibleRedeemed = redeemedList.filter(r => r.displayInUI !== false);
+        const visibleRedeemed = redeemedList.filter(r => r.displayInUI !== false && matchesActiveSearch(r));
         if (state.isSelectMode) {
           targets = visibleRedeemed.filter(r => state.selectedIds.has('redeemed-' + r.code) || state.selectedIds.has(r.code));
           if (!targets.length) {
@@ -9035,6 +9163,9 @@
       }
       targetEntry.id = resolvedId;
       saveEncryptedIncome(state.income);
+      if (state.activeWorkspace === 'income') {
+        renderIncomeTracker();
+      }
     }
 
     async function confirmRecordSale() {
@@ -9511,20 +9642,30 @@
 
     let isSyncing = false;
     let syncStartTime = 0;
+    let syncRunSeq = 0;
     let queuedManualSync = false;
     let activeSyncController = null;
+    let isFastIngestSyncing = false;
 
     /* --- FAST-PATH INGESTED LIVE REFRESH (~400MS) --- */
     async function syncIngestedFast() {
+      if (isFastIngestSyncing) return;
       if (pendingMutationsCount > 0) {
         syncPendingAfterMutation = true;
         return;
       }
+      isFastIngestSyncing = true;
+      const { signal, cleanup } = createTimeoutSignal(15000);
       try {
         const token = getSessionToken();
-        const res = await fetch(`${API_ENDPOINT}?action=GET_INGESTED_ONLY&token=${encodeURIComponent(token)}`);
+        const res = await fetch(`${API_ENDPOINT}?action=GET_INGESTED_ONLY&token=${encodeURIComponent(token)}`, { signal });
+        cleanup();
         const data = await res.json();
-        if (data && data.success && Array.isArray(data.staging)) {
+        if (!data || data.error) {
+          console.warn('Fast Ingested sync rejected:', data?.error || 'empty response');
+          return;
+        }
+        if (data.success && Array.isArray(data.staging)) {
           const revalSet = new Set(getRevalidatedBids().map(b => String(b || '').replace(/^'/, '').trim().toUpperCase()).filter(Boolean));
           const inFlightTags = MutationJournal.getTags();
           const inFlightApprovalKeys = new Set();
@@ -9565,12 +9706,12 @@
 
               let cardVal = (s.card && String(s.card).trim() !== '' && String(s.card).trim() !== 'Unassigned' && String(s.card).trim() !== '-') ? String(s.card).trim() : 'Unassigned';
               const tagMatch = inFlightTags[cleanCode] || (cleanBid ? inFlightTags[cleanBid] : null);
-              if (cardVal === 'Unassigned') {
-                if (tagMatch) cardVal = tagMatch.cardTag;
-              } else {
-                if (tagMatch) {
+              if (tagMatch) {
+                if (cardVal === tagMatch.cardTag) {
                   if (cleanCode) MutationJournal.removeTag(cleanCode);
                   if (cleanBid) MutationJournal.removeTag(cleanBid);
+                } else {
+                  cardVal = tagMatch.cardTag;
                 }
               }
 
@@ -9634,6 +9775,9 @@
         }
       } catch (err) {
         console.warn('Fast Ingested sync notice:', err);
+      } finally {
+        cleanup();
+        isFastIngestSyncing = false;
       }
     }
 
@@ -9863,20 +10007,29 @@
       }
 
       // Non-blocking Mutation In-Flight Shield:
-      // Defer background sync until active mutations settle to prevent fetching pre-mutation state
+      // Wait for active mutations to settle before fetching so we never merge pre-mutation sheet state
       if (pendingMutationsCount > 0) {
         syncPendingAfterMutation = true;
         updateSyncPulseIndicator(true);
         if (!isManual) return;
+        const waitDeadline = Date.now() + 4000;
+        while (pendingMutationsCount > 0 && Date.now() < waitDeadline) {
+          await new Promise(r => setTimeout(r, 100));
+        }
+        if (pendingMutationsCount > 0) {
+          queuedManualSync = true;
+          return;
+        }
       }
 
+      const mySyncRunId = ++syncRunSeq;
       isSyncing = true;
       syncStartTime = Date.now();
       updateAllSyncIndicators('syncing');
 
       try {
-        // Flush any persisted uncommitted redemptions from previous sessions
-        flushUncommittedRedeems().catch(e => console.warn('Background uncommitted flush warning:', e));
+        // Flush any persisted uncommitted redemptions BEFORE fetching sheet state
+        await flushUncommittedRedeems().catch(e => console.warn('Background uncommitted flush warning:', e));
 
         const token = getSessionToken();
         const cachedVersion = Number(localStorage.getItem('rupay_remote_version') || sessionStorage.getItem('rupay_remote_version') || 0);
@@ -9922,7 +10075,8 @@
         }
         
         if (data && data.error) {
-          if (data.error.toLowerCase().includes('session expired') || data.error.toLowerCase().includes('unauthorized')) {
+          const errLow = String(data.error).toLowerCase();
+          if (errLow.includes('session expired') || errLow.includes('unauthorized')) {
             const isDevUnlock = isDevEnvironment();
             if (!isDevUnlock) {
               lockVault();
@@ -9930,16 +10084,17 @@
               return;
             } else {
               console.warn('Dev unlock active; remote reported:', data.error);
-              if (!Array.isArray(data.vouchers) || data.vouchers.length === 0) {
-                const now = new Date();
-                const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                updateAllSyncIndicators('success', timeStr);
-                if (isManual) showToast('Local cache active (Dev mode)');
-                return;
-              }
+              const now = new Date();
+              const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              updateAllSyncIndicators('success', timeStr);
+              if (isManual) showToast('Local cache active (Dev mode)');
+              return;
             }
           }
+          throw new Error(String(data.error));
         }
+
+        if (mySyncRunId !== syncRunSeq) return;
 
         if (Array.isArray(data.vouchers)) {
           const inFlightTags = MutationJournal.getTags();
@@ -9994,16 +10149,15 @@
               ))
             );
 
-            // Reconcile card tags: in-flight journal tag overrides unassigned remote tag
+            // Reconcile card tags: in-flight journal tag stays authoritative until backend reflects matching tag
             let cardVal = (v.card && String(v.card).trim() !== '' && String(v.card).trim() !== 'Unassigned' && String(v.card).trim() !== '-') ? String(v.card).trim() : 'Unassigned';
             const tagMatch = inFlightTags[cleanVCode] || (cleanVBid ? inFlightTags[cleanVBid] : null);
-            if (cardVal === 'Unassigned') {
-              if (tagMatch) cardVal = tagMatch.cardTag;
-            } else {
-              // Remote sheet has persisted the tag! Clean from journal
-              if (tagMatch) {
+            if (tagMatch) {
+              if (cardVal === tagMatch.cardTag) {
                 if (cleanVCode) MutationJournal.removeTag(cleanVCode);
                 if (cleanVBid) MutationJournal.removeTag(cleanVBid);
+              } else {
+                cardVal = tagMatch.cardTag;
               }
             }
 
@@ -10276,12 +10430,12 @@
 
               let cardVal = (s.card && String(s.card).trim() !== '' && String(s.card).trim() !== 'Unassigned' && String(s.card).trim() !== '-') ? String(s.card).trim() : 'Unassigned';
               const tagMatch = inFlightTags[cleanCode] || (cleanBid ? inFlightTags[cleanBid] : null);
-              if (cardVal === 'Unassigned') {
-                if (tagMatch) cardVal = tagMatch.cardTag;
-              } else {
-                if (tagMatch) {
+              if (tagMatch) {
+                if (cardVal === tagMatch.cardTag) {
                   if (cleanCode) MutationJournal.removeTag(cleanCode);
                   if (cleanBid) MutationJournal.removeTag(cleanBid);
+                } else {
+                  cardVal = tagMatch.cardTag;
                 }
               }
 
@@ -10342,7 +10496,7 @@
           _pendingSavePromises.push(saveEncryptedStaging(state.staging, { skipL1: true }));
         }
 
-        if (data.income && (Array.isArray(data.income.ledger) ? (data.income.ledger.length > 0 || !state.income || !Array.isArray(state.income.ledger) || state.income.ledger.length === 0) : true)) {
+        if (data.income && Array.isArray(data.income.ledger)) {
           state.income = data.income;
           var _pendingSavePromises = _pendingSavePromises || [];
           _pendingSavePromises.push(saveEncryptedIncome(state.income, { skipL1: true }));
@@ -10351,6 +10505,7 @@
           }
         }
 
+        if (mySyncRunId !== syncRunSeq) return;
         if (typeof _pendingSavePromises !== 'undefined' && _pendingSavePromises.length > 0) {
           await Promise.all(_pendingSavePromises);
         }
@@ -10403,6 +10558,7 @@
           syncBankAccountsQuietly();
         }
       } catch (err) {
+        if (mySyncRunId !== syncRunSeq) return;
         console.error("Sync error:", err);
         const now = new Date();
         const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -10411,14 +10567,16 @@
           showToast('Sync failed: Network timeout or server busy');
         }
       } finally {
-        isSyncing = false;
-        activeSyncController = null;
-        updateAllSyncIndicators('idle');
+        if (mySyncRunId === syncRunSeq) {
+          isSyncing = false;
+          activeSyncController = null;
+          updateAllSyncIndicators('idle');
 
-        // If user tapped sync while a background sync was already running, auto-dispatch the queued manual sync!
-        if (queuedManualSync) {
-          queuedManualSync = false;
-          setTimeout(() => syncWithGoogleSheets(true), 150);
+          // If user tapped sync while a background sync was already running, auto-dispatch the queued manual sync!
+          if (queuedManualSync) {
+            queuedManualSync = false;
+            setTimeout(() => syncWithGoogleSheets(true), 150);
+          }
         }
       }
     }
@@ -10645,7 +10803,7 @@
         ` : `
           <div class="py-12 px-6 text-center space-y-3 rounded-2xl bg-neutral-900/40 border border-neutral-800/60 my-4">
             <div class="w-12 h-12 mx-auto rounded-full bg-[#0C8C46]/10 border border-[#0C8C46]/20 flex items-center justify-center text-[#0C8C46] text-xl font-bold">
-              ${(!state.staging || state.staging.length === 0)
+              ${(state.staging || []).filter(s => s.displayInUI !== false).length === 0
                 ? '<svg aria-hidden="true" class="w-6 h-6 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'
                 : (state.ingestFilter === 'untagged' 
                   ? '<svg aria-hidden="true" class="w-6 h-6 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>' 
@@ -10653,12 +10811,12 @@
               }
             </div>
             <h4 class="font-bold text-sm text-neutral-200">
-              ${(!state.staging || state.staging.length === 0)
+              ${(state.staging || []).filter(s => s.displayInUI !== false).length === 0
                 ? 'Inbox Zero'
                 : (state.ingestFilter === 'untagged' ? 'No untagged vouchers' : 'No tagged vouchers')}
             </h4>
             <p class="text-xs text-neutral-400 max-w-xs mx-auto leading-relaxed">
-              ${(!state.staging || state.staging.length === 0)
+              ${(state.staging || []).filter(s => s.displayInUI !== false).length === 0
                 ? 'All ingested redemptions have been processed and synced to sheets.'
                 : (state.ingestFilter === 'untagged' ? 'All recent redemptions have been tagged with a card.' : 'Tag untagged vouchers to view them here.')}
             </p>
@@ -12097,6 +12255,13 @@
             try {
               await apiFetch('UNBLOCK_CARD', { cardNumber: cardNum }, {
                 rollback: () => {
+                  isUndone = false;
+                  state.cards = (state.cards || []).filter(c => String(c.cardNumber || '').replace(/['\s]/g, '') !== cleanNum);
+                  if (targetCard) UniversalMutationJournal.recordBlock(cardNum, targetCard);
+                  saveEncryptedCards(state.cards);
+                  updateDrawerCardCount();
+                  renderCardManagerList(currentCardCategoryFilter);
+                  hideUndoToast();
                   showToast(`Could not unblock ${cardName} on server`);
                 }
               });
@@ -12134,6 +12299,16 @@
           });
           if (remainingWithAcc.length === 0) {
             currentCardAccountFilter = 'All';
+          }
+        }
+        if (currentCardBankFilter && currentCardBankFilter !== 'All') {
+          const remainingWithBank = (state.cards || []).filter(c =>
+            String(c.status || 'ACTIVE').toUpperCase() === 'ACTIVE' &&
+            String(c.type || '').toLowerCase() === String(currentCardCategoryFilter || 'debit').toLowerCase() &&
+            String(c.bank || '') === currentCardBankFilter
+          );
+          if (remainingWithBank.length === 0) {
+            currentCardBankFilter = 'All';
           }
         }
 
@@ -12316,15 +12491,15 @@
         }
       }
 
-      // 4. Expiry: prioritize VALID TO / THRU / EXP or the later date (NOT VALID FROM)
+      // 4. Expiry: prioritize VALID TO / THRU / EXP or the later valid month (01-12)
       let expiry = null;
-      const toMatch = clean.match(/(?:VALID\s*TO|TO|THRU|EXP)\s*:?\s*([01]\d)\s*[\/\-]\s*(\d{2,4})/i);
+      const toMatch = clean.match(/(?:VALID\s*TO|TO|THRU|EXP)\s*:?\s*(0[1-9]|1[0-2])\s*[\/\-]\s*(\d{2,4})/i);
       if (toMatch) {
         let yy = toMatch[2];
         if (yy.length === 4) yy = yy.slice(-2);
         expiry = `${toMatch[1]}/${yy}`;
       } else {
-        const allDates = [...clean.matchAll(/([01]\d)\s*[\/\-]\s*(\d{2,4})\b/g)];
+        const allDates = [...clean.matchAll(/\b(0[1-9]|1[0-2])\s*[\/\-]\s*(\d{2,4})\b/g)];
         if (allDates.length >= 2) {
           const d = allDates[allDates.length - 1];
           let yy = d[2];
@@ -12340,12 +12515,15 @@
       return { cardNumber: bestCardNum, expiry: expiry };
     }
 
+    let scannerSessionGen = 0;
+
     function triggerCardOcr(type, id) {
       openCardScannerModal(type, id);
     }
 
     function openCardScannerModal(type, id) {
       activeOcrTarget = { type, id };
+      scannerSessionGen++;
       const modal = document.getElementById('card-scanner-modal');
       if (!modal) return;
       resetScannerModalUI();
@@ -12357,6 +12535,7 @@
     }
 
     function closeCardScannerModal() {
+      scannerSessionGen++;
       stopLiveCameraStream();
       const modal = document.getElementById('card-scanner-modal');
       if (modal) modal.classList.add('hidden');
@@ -12419,6 +12598,8 @@
     }
 
     async function startLiveCameraScanner() {
+      const myGen = ++scannerSessionGen;
+      stopLiveCameraStream();
       const status = document.getElementById('scanner-status-text');
       const placeholder = document.getElementById('scanner-placeholder');
       const spinner = document.getElementById('scanner-spinner');
@@ -12449,8 +12630,8 @@
         };
 
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        // Guard against race if user closed the scanner modal while waiting for camera permission
-        if (document.getElementById('card-scanner-modal')?.classList.contains('hidden')) {
+        // Guard against race if user closed modal or switched to photo upload while awaiting permission
+        if (myGen !== scannerSessionGen || document.getElementById('card-scanner-modal')?.classList.contains('hidden')) {
           try { stream.getTracks().forEach(track => track.stop()); } catch (_) {}
           return;
         }
@@ -12468,6 +12649,8 @@
         if (status) status.innerHTML = '<span class="text-emerald-400 font-bold">Align card inside frame</span> and tap "Snap &amp; Recognize"';
 
       } catch (err) {
+        stopLiveCameraStream();
+        if (myGen !== scannerSessionGen) return;
         console.warn('Camera access failed:', err);
         if (spinner) spinner.classList.add('hidden');
         if (pTitle) pTitle.textContent = 'Camera Unavailable';
@@ -12522,8 +12705,11 @@
       const placeholder = document.getElementById('scanner-placeholder');
       const shutter = document.getElementById('scanner-shutter-container');
       const status = document.getElementById('scanner-status-text');
+      const toggleLabel = document.getElementById('scanner-toggle-cam-label');
 
+      scannerSessionGen++;
       stopLiveCameraStream();
+      if (toggleLabel) toggleLabel.textContent = 'Start Camera';
       if (shutter) shutter.classList.add('hidden');
       if (video) video.classList.add('hidden');
       if (placeholder) placeholder.classList.add('hidden');
@@ -12710,6 +12896,9 @@
             tessedit_pageseg_mode: '6'
           });
           const roiResult = await worker.recognize(roiCanvas);
+          if (roiResult?.data?.text) {
+            extractedText = roiResult.data.text + '\n' + extractedText;
+          }
           const parsedRoi = parseCardDetailsFromText(roiResult?.data?.text || '');
           if (parsedRoi.cardNumber && isValidLuhn(parsedRoi.cardNumber)) {
             parsed = parsedRoi;
@@ -12788,8 +12977,11 @@
       // Allow user to see the recognized numbers animate on screen (800ms)
       await new Promise(r => setTimeout(r, 800));
 
+      const wasScannerClosed = document.getElementById('card-scanner-modal')?.classList.contains('hidden');
       // Close scanner modal
       closeCardScannerModal();
+      if (wasScannerClosed) return;
+      if (type === 'add' && document.getElementById('modal-add-card')?.classList.contains('hidden')) return;
 
       // Find target inputs in the drawer / modal
       const numInput = type === 'rep'
@@ -13003,6 +13195,17 @@
               newCardNumber: newNum
             }, {
               rollback: () => {
+                state.cards = (state.cards || []).filter(c => String(c.cardNumber || '').replace(/['\s]/g, '').trim() !== cleanOld);
+                if (newCardObj) {
+                  const hasNew = state.cards.some(c => String(c.cardNumber || '').replace(/['\s]/g, '').trim() === newNum);
+                  if (!hasNew) state.cards.push(newCardObj);
+                  UniversalMutationJournal.recordCard(newCardObj);
+                }
+                if (oldCardObj) UniversalMutationJournal.recordBlock(oldCardNum, oldCardObj);
+                saveEncryptedCards(state.cards);
+                updateDrawerCardCount();
+                renderCardManagerList(currentCardCategoryFilter);
+                hideUndoToast();
                 showToast('Failed to revert replacement on server');
               }
             });
@@ -13036,7 +13239,8 @@
         typeEl.value = currentCardCategoryFilter;
       }
       if (bankEl && currentCardBankFilter && currentCardBankFilter !== 'All') {
-        bankEl.value = currentCardBankFilter;
+        const mappedBank = currentCardBankFilter === 'Canara Bank' ? 'Canara' : currentCardBankFilter;
+        bankEl.value = mappedBank;
       }
       if (accEl) {
         if (currentCardAccountFilter && currentCardAccountFilter !== 'All') {
@@ -13068,7 +13272,7 @@
         showToast('Please enter a valid 16-digit card number');
         return;
       }
-      if (!exp || exp.length < 4) {
+      if (!exp || !/^(0[1-9]|1[0-2])\/\d{2}$/.test(exp)) {
         showToast('Please enter a valid Expiry (MM/YY)');
         return;
       }
@@ -13935,8 +14139,8 @@
         const valNotes = r.Notes !== undefined ? String(r.Notes || '').trim() : (r.notes !== undefined ? String(r.notes || '').trim() : '');
         return {
           ...m,
-          custId: valCustId || m.custId || null,
-          upi: valUpi || m.upi || null,
+          custId: r.Customer_ID !== undefined ? (valCustId || m.custId || null) : ('custId' in r ? r.custId : (m.custId || null)),
+          upi: r.UPI_VPA !== undefined ? (valUpi || m.upi || null) : ('upi' in r ? r.upi : (m.upi || null)),
           alias: valAlias || m.alias || null,
           branch: valBranch || m.branch || null,
           signOnPass: valSignOn || m.signOnPass || null,
@@ -15051,8 +15255,16 @@
         displayInUI: true
       };
 
-      const prevVouchers = [...state.vouchers];
-      state.vouchers.unshift(optimisticVoucher);
+      const prevVouchers = state.vouchers.map(v => ({ ...v }));
+      const dupIdx = state.vouchers.findIndex(v =>
+        String(v.brand || '').trim() === 'Misc' &&
+        String(v.code || '').replace(/^'/, '').trim().toUpperCase() === rawCode
+      );
+      if (dupIdx !== -1) {
+        state.vouchers[dupIdx] = { ...state.vouchers[dupIdx], bookingId: brandName, account: brandName, pin: pin || null, amount: amount, displayInUI: true };
+      } else {
+        state.vouchers.unshift(optimisticVoucher);
+      }
       saveEncryptedVouchers(state.vouchers);
       renderVault();
 
@@ -15064,6 +15276,7 @@
         amount
       }, {
         rollback: () => {
+          hideUndoToast();
           state.vouchers = prevVouchers;
           saveEncryptedVouchers(state.vouchers);
           renderVault();
@@ -15094,9 +15307,13 @@
             }, {
               rollback: async () => {
                 UniversalMutationJournal.unquarantine(rawCode);
-                state.vouchers = [optimisticVoucher, ...state.vouchers];
+                if (dupIdx !== -1) {
+                  state.vouchers[dupIdx] = optimisticVoucher;
+                } else {
+                  state.vouchers = [optimisticVoucher, ...state.vouchers];
+                }
                 saveEncryptedVouchers(state.vouchers);
-                UniversalMutationJournal.record('MISC_VOUCHER_ADD', 'voucher', rawCode, { voucher: optimisticVoucher }, [journalKey]);
+                UniversalMutationJournal.record('MISC_VOUCHER_ADD', 'voucher', rawCode, { brandName, code: rawCode, pin, amount }, [journalKey]);
                 renderVault();
                 showToast('Failed to remove voucher from server');
               }
@@ -15618,6 +15835,64 @@
       window.addEventListener('touchcancel', endSlideSelect, { passive: true });
     })();
 
+    function logSharedBatch(targets, platform = 'WhatsApp') {
+      if (!Array.isArray(targets) || !targets.length) return;
+      const prevSharedSnapshot = sharedActivity.map(s => ({ ...s }));
+      const batchItems = [];
+      const stampedVouchers = [];
+      const stampedStaging = [];
+
+      targets.forEach(t => {
+        const rawCodeStr = String(t.code || '').replace(/^'/, '').trim();
+        const isPlaceholder = !rawCodeStr || /^(PENDING|PENDING_REVALIDATION|PENDING REVALIDATION|REVALIDATED|PROCESSING|-)$/i.test(rawCodeStr);
+        const cleanCode = !isPlaceholder ? rawCodeStr : '';
+        const cleanBid = String(t.bookingId || '').replace(/^'/, '').trim();
+        const effectiveId = cleanCode || cleanBid || rawCodeStr;
+        if (!effectiveId) return;
+
+        UniversalMutationJournal.remove(effectiveId, 'TOMBSTONE_HIDE');
+        UniversalMutationJournal.remove('shared-' + effectiveId, 'TOMBSTONE_HIDE');
+        const entry = {
+          code: cleanCode || (cleanBid ? 'Pending' : (rawCodeStr || '')),
+          bookingId: cleanBid,
+          brand: t.brand || 'Voucher',
+          amount: Number(t.amount) || 0,
+          pin: t.pin || '',
+          sharedAt: nowIST(),
+          timestampMs: Date.now()
+        };
+        const existingIdx = sharedActivity.findIndex(s =>
+          (cleanCode && s.code === cleanCode) || (cleanBid && (s.bookingId === cleanBid || s.code === cleanBid))
+        );
+        if (existingIdx >= 0) sharedActivity[existingIdx] = entry;
+        else sharedActivity.unshift(entry);
+
+        const inMemVoucher = (state.vouchers || []).find(v => (cleanCode && v.code === cleanCode) || (cleanBid && v.bookingId === cleanBid));
+        if (inMemVoucher) { inMemVoucher.shared_at = entry.timestampMs; stampedVouchers.push(inMemVoucher); }
+        const inMemStaging = (state.staging || []).find(s => (cleanCode && s.code === cleanCode) || (cleanBid && (s.bookingId === cleanBid || s.id === cleanBid)));
+        if (inMemStaging) { inMemStaging.shared_at = entry.timestampMs; stampedStaging.push(inMemStaging); }
+
+        batchItems.push({ code: entry.code, bookingId: cleanBid, brand: entry.brand, amount: entry.amount, pin: entry.pin, platform });
+      });
+
+      if (!batchItems.length) return;
+      saveSharedActivity();
+      renderDeckSelector();
+      renderVault();
+
+      apiFetch('LOG_SHARED', { items: batchItems }, {
+        silent: true,
+        rollback: () => {
+          sharedActivity = prevSharedSnapshot;
+          stampedVouchers.forEach(v => { delete v.shared_at; });
+          stampedStaging.forEach(s => { delete s.shared_at; });
+          saveSharedActivity();
+          renderDeckSelector();
+          renderVault();
+        }
+      }).catch(err => console.warn('Background sync error (LOG_SHARED batch):', err));
+    }
+
     function shareSelectedWithShareSheet() {
       const normKey = normalizeBrandKey(state.activeFilterBrand);
       if (normKey === 'ActivityLog') {
@@ -15633,29 +15908,28 @@
           showToast("No delivered vouchers to share");
           return;
         }
-        targets.forEach(v => {
-          logSharedActivity(v.code, v.brand, v.amount, v.pin, 'WhatsApp', v.bookingId);
-        });
-        if (state.isSelectMode) {
-          state.isSelectMode = false;
-          state.selectedIds.clear();
-          updateFloatingDock();
-        }
+        const finishShare = () => {
+          logSharedBatch(targets, 'WhatsApp');
+          if (state.isSelectMode) {
+            state.isSelectMode = false;
+            state.selectedIds.clear();
+            updateFloatingDock();
+          }
+          showToast('Shared! 3-hour indicator active');
+        };
         const text = fmtWhatsApp(targets);
-        showToast('Shared! 3-hour indicator active');
-        renderDeckSelector();
-        renderVault();
-
         if (navigator.share) {
           navigator.share({
             title: 'Shared RuPay Vouchers',
             text: text
-          }).catch(err => {
+          }).then(() => finishShare()).catch(err => {
             if (err && err.name !== 'AbortError') {
+              finishShare();
               openWhatsAppDirect(text);
             }
           });
         } else {
+          finishShare();
           openWhatsAppDirect(text);
         }
         return;
@@ -15680,31 +15954,29 @@
         return;
       }
 
-      targets.forEach(v => {
-        logSharedActivity(v.code, v.brand, v.amount, v.pin, 'WhatsApp', v.bookingId);
-      });
-
-      if (state.isSelectMode) {
-        state.isSelectMode = false;
-        state.selectedIds.clear();
-        updateFloatingDock();
-      }
-
+      const finishBrandShare = () => {
+        logSharedBatch(targets, 'WhatsApp');
+        if (state.isSelectMode) {
+          state.isSelectMode = false;
+          state.selectedIds.clear();
+          updateFloatingDock();
+        }
+        showToast('Shared! 3-hour indicator active');
+      };
       const text = fmtWhatsApp(targets);
-      showToast('Shared! 3-hour indicator active');
-      renderDeckSelector();
-      renderVault();
 
       if (navigator.share) {
         navigator.share({
           title: `${getBrandDisplayName(normKey)} Vouchers`,
           text: text
-        }).catch(err => {
+        }).then(() => finishBrandShare()).catch(err => {
           if (err && err.name !== 'AbortError') {
+            finishBrandShare();
             openWhatsAppDirect(text);
           }
         });
       } else {
+        finishBrandShare();
         openWhatsAppDirect(text);
       }
     }
@@ -16172,40 +16444,43 @@
         }
       });
       state.activeTab = 'vault';
-      if (urlParams.get('ws') || sessionStorage.getItem('rupay_active_workspace')) {
-        const targetWs = urlParams.get('ws') || sessionStorage.getItem('rupay_active_workspace') || 'vouchers';
-        if (state.activeWorkspace !== targetWs) {
-          switchWorkspace(targetWs);
+      const isUnlockedAtBoot = isSessionValid() || isDevUnlock;
+      if (isUnlockedAtBoot) {
+        if (urlParams.get('ws') || sessionStorage.getItem('rupay_active_workspace')) {
+          const targetWs = urlParams.get('ws') || sessionStorage.getItem('rupay_active_workspace') || 'vouchers';
+          if (state.activeWorkspace !== targetWs) {
+            switchWorkspace(targetWs);
+          }
         }
-      }
 
-      if (urlParams.get('popup') === 'add') toggleAddMenu();
-      if (urlParams.get('modal') === 'sale') openRecordSaleModal();
-      if (urlParams.get('modal') === 'charge') openRecordChargeModal();
-      if (urlParams.get('dropdown') === '1') toggleExecutiveDropdown();
-      if (urlParams.get('year')) setIncomeYearFilter(urlParams.get('year'));
+        if (urlParams.get('popup') === 'add') toggleAddMenu();
+        if (urlParams.get('modal') === 'sale') openRecordSaleModal();
+        if (urlParams.get('modal') === 'charge') openRecordChargeModal();
+        if (urlParams.get('dropdown') === '1') toggleExecutiveDropdown();
+        if (urlParams.get('year')) setIncomeYearFilter(urlParams.get('year'));
 
-      const setCard = urlParams.get('setCard');
-      const setField = urlParams.get('setField');
-      const setVal = urlParams.get('setVal');
-      if (setCard && setField && setVal) {
-        let accounts = getBankAccountsList();
-        accounts = JSON.parse(JSON.stringify(accounts));
-        const targetAcc = accounts.find(a => a.id === setCard);
-        if (targetAcc) {
-          targetAcc[setField] = setVal;
-          state.bankAccounts = accounts;
-          saveEncryptedBankAccounts(accounts);
-          const masterAcc = BANK_ACCOUNTS_MASTER.find(a => a.id === setCard);
-          if (masterAcc) masterAcc[setField] = setVal;
+        const setCard = urlParams.get('setCard');
+        const setField = urlParams.get('setField');
+        const setVal = urlParams.get('setVal');
+        if (setCard && setField && setVal) {
+          let accounts = getBankAccountsList();
+          accounts = JSON.parse(JSON.stringify(accounts));
+          const targetAcc = accounts.find(a => a.id === setCard);
+          if (targetAcc) {
+            targetAcc[setField] = setVal;
+            state.bankAccounts = accounts;
+            saveEncryptedBankAccounts(accounts);
+            const masterAcc = BANK_ACCOUNTS_MASTER.find(a => a.id === setCard);
+            if (masterAcc) masterAcc[setField] = setVal;
+          }
+          renderBankCardsList();
         }
-        renderBankCardsList();
-      }
 
-      const editCard = urlParams.get('editCard');
-      const editField = urlParams.get('editField');
-      if (editCard && editField && typeof startBankInlineEdit === 'function') {
-        startBankInlineEdit(editCard, editField);
+        const editCard = urlParams.get('editCard');
+        const editField = urlParams.get('editField');
+        if (editCard && editField && typeof startBankInlineEdit === 'function') {
+          startBankInlineEdit(editCard, editField);
+        }
       }
 
       // 6. Initialize Physics 1:1 Serial Brand Swipe Gestures

@@ -432,6 +432,36 @@ function appendCleanDataRow(sheet, rowData) {
   return lastRow;
 }
 
+function formatSheetExpiryCell(val) {
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, "GMT+05:30", "MM/yy");
+  }
+  return String(val === undefined || val === null ? '' : val).replace(/^'/, '').trim();
+}
+
+function getOrInitActiveCardsSheet(ss) {
+  let aSheet = ss.getSheetByName("Active Cards");
+  if (!aSheet) {
+    aSheet = ss.insertSheet("Active Cards");
+  }
+  if (aSheet.getLastRow() === 0) {
+    const aHeaders = [
+      "Bank", "Card_Type", "Card_Name", "Linked_Account", "Card_Number", "Expiry", "CVV", "Status", "Notes",
+      "Spa_Lakme", "Health_Thyrocare", "Amazon_Prime", "Cult_Live_90D", "Cult_Elite_1M",
+      "Uber", "Myntra", "Decathlon", "Reliance_Digital", "BigBasket", "Apollo_Pharmacy",
+      "Kalyan_Jewellers", "TaxSpanner", "Last_Updated"
+    ];
+    aSheet.appendRow(aHeaders);
+    aSheet.getRange(1, 1, 1, aHeaders.length)
+      .setFontWeight("bold")
+      .setBackground("#0C8C46")
+      .setFontColor("#FFFFFF");
+    aSheet.setFrozenRows(1);
+    aSheet.getRange("D:G").setNumberFormat("@");
+  }
+  return aSheet;
+}
+
 function getOrInitBlockedCardsSheet(ss, resetExisting) {
   let bSheet = ss.getSheetByName("Blocked Cards");
   if (bSheet && resetExisting) {
@@ -1025,7 +1055,10 @@ function processRupayEmails() {
     const START_MS = Date.now();
 
     // 0. Auto-consolidate any rogue tabs created previously
-    consolidateRogueTabs(ss);
+    const consolidatedMoved = consolidateRogueTabs(ss) || [];
+    if (consolidatedMoved.length > 0) {
+      bumpDataVersion(['VOUCHERS']);
+    }
 
     // Pre-load tombstone booking IDs to prevent ghost re-ingestion
     const tombstoneBids = new Set();
@@ -1770,6 +1803,10 @@ function doGet(e) {
 
   // Administrative Remediation: Correct values in Google Sheets for Swiggy One (Rs. 1) and Thyrocare (Rs. 125)
   if (e && e.parameter && e.parameter.action === "CORRECT_SWIGGY_THYROCARE_SHEET_VALUES") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       const report = {
@@ -1847,18 +1884,24 @@ function doGet(e) {
       }
 
       SpreadsheetApp.flush();
-      bumpDataVersion();
+      bumpDataVersion(['VOUCHERS']);
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         report: report
       })).setMimeType(ContentService.MimeType.JSON);
     } catch(err) {
       return ContentService.createTextOutput(JSON.stringify({ error: err.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
   // Administrative Remediation: Normalize all "PENDING" voucher codes in sheets to title-case "Pending"
   if (e && e.parameter && e.parameter.action === "NORMALIZE_PENDING_CODES") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       const report = {
@@ -1885,7 +1928,7 @@ function doGet(e) {
       const allSheets = ss.getSheets();
       for (const sheet of allSheets) {
         const sName = sheet.getName();
-        if (SYSTEM_SHEET_NAMES.has(sName) || sName === "Cards") continue;
+        if (!isScannableBrandSheet(sName)) continue;
         if (sheet.getLastRow() > 1) {
           const vals = sheet.getDataRange().getValues();
           for (let r = 1; r < vals.length; r++) {
@@ -1900,18 +1943,24 @@ function doGet(e) {
       }
 
       SpreadsheetApp.flush();
-      bumpDataVersion();
+      bumpDataVersion(['VOUCHERS']);
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         report: report
       })).setMimeType(ContentService.MimeType.JSON);
     } catch(err) {
       return ContentService.createTextOutput(JSON.stringify({ error: err.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
   // Remediation handler for PNB 8499 cards
   if (e && e.parameter && e.parameter.action === "REMEDIATE_PNB_8499_CARDS") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       const aSheet = ss.getSheetByName("Active Cards");
@@ -1975,11 +2024,17 @@ function doGet(e) {
       return ContentService.createTextOutput(JSON.stringify({ success: true, report })).setMimeType(ContentService.MimeType.JSON);
     } catch (rErr) {
       return ContentService.createTextOutput(JSON.stringify({ error: rErr.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
   // Safeguards Audit Verification Endpoint for ADD_MISC_VOUCHER & DELETE_MISC_VOUCHER
   if (e && e.parameter && e.parameter.action === "VERIFY_SAFEGUARD_MISC_DUMMY") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       const sheet = getOrCreateMiscSheet(ss);
@@ -2047,17 +2102,21 @@ function doGet(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     } catch (vErr) {
       return ContentService.createTextOutput(JSON.stringify({ error: vErr.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
   // Safeguards Audit Verification Endpoint for BLOCK_CARD, BLOCK_AND_REPLACE_CARD & ADD_CARD
   if (e && e.parameter && e.parameter.action === "VERIFY_SAFEGUARD_CARD_DUMMY") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
-      let aSheet = ss.getSheetByName("Active Cards");
-      let bSheet = ss.getSheetByName("Blocked Cards");
-      if (!aSheet) aSheet = ss.insertSheet("Active Cards");
-      if (!bSheet) bSheet = ss.insertSheet("Blocked Cards");
+      let aSheet = getOrInitActiveCardsSheet(ss);
+      let bSheet = getOrInitBlockedCardsSheet(ss, false);
 
       const testOldCard = "6521000000008499";
       const testNewCard = "6521000000003955";
@@ -2195,11 +2254,17 @@ function doGet(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     } catch (cErr) {
       return ContentService.createTextOutput(JSON.stringify({ error: cErr.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
   // Safeguards Audit Verification Endpoint for MARK_REVALIDATED & Revalidation Ingestion Lifecycle
   if (e && e.parameter && e.parameter.action === "VERIFY_SAFEGUARD_REVAL_DUMMY") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       let nSheet = ss.getSheetByName("New");
@@ -2370,11 +2435,17 @@ function doGet(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     } catch (rErr) {
       return ContentService.createTextOutput(JSON.stringify({ error: rErr.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
   // Batch Transition: Switch all PENDING_REVALIDATION vouchers in "New" sheet to PENDING
   if (e && e.parameter && e.parameter.action === "SWITCH_ALL_REVALIDATED_TO_PENDING") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       const nSheet = ss.getSheetByName("New");
@@ -2403,8 +2474,8 @@ function doGet(e) {
           addRevalidatedBookingToProperties(rowBid);
         }
       }
-      bumpDataVersion(['VOUCHERS']);
       SpreadsheetApp.flush();
+      bumpDataVersion(['VOUCHERS']);
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         action: "SWITCH_ALL_REVALIDATED_TO_PENDING",
@@ -2414,6 +2485,8 @@ function doGet(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     } catch(err) {
       return ContentService.createTextOutput(JSON.stringify({ error: err.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
@@ -2477,9 +2550,10 @@ function doGet(e) {
         chargesSheet.getRange(2, 2, rawChargeData.length, 1).setNumberFormat("dd/MM/yy").setHorizontalAlignment("center");
         chargesSheet.getRange(2, 3, rawChargeData.length, 1).setNumberFormat("0.00");
 
-        // Append TOTAL row to chargesSheet
+        // Append TOTAL row to chargesSheet and normalize formula via recalculateSheetTotal
         chargesSheet.appendRow(["TOTAL", "", Number(chargesSum.toFixed(2)), "", ""]);
         chargesSheet.getRange(chargesSheet.getLastRow(), 1, 1, 5).setFontWeight("bold");
+        recalculateSheetTotal(chargesSheet);
       }
 
       // 4. Delete negative rows from incomeSheet bottom-up
@@ -2490,8 +2564,8 @@ function doGet(e) {
 
       // 5. Update TOTAL row in incomeSheet
       recalculateSheetTotal(incomeSheet);
-      bumpDataVersion(['INCOME']);
       SpreadsheetApp.flush();
+      bumpDataVersion(['INCOME']);
 
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
@@ -2871,6 +2945,10 @@ function doGet(e) {
 
   // Safeguards Audit Verification Endpoint for Tombstone Architecture (New & Redeemed promotion to Deleted_Tombstones)
   if (e && e.parameter && e.parameter.action === "VERIFY_SAFEGUARD_TOMBSTONE_DUMMY") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       const nSheet = ss.getSheetByName("New");
@@ -2975,11 +3053,17 @@ function doGet(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     } catch (vErr) {
       return ContentService.createTextOutput(JSON.stringify({ error: vErr.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
   // Seed / Initialize Misc Tab with initial vouchers
   if (e && e.parameter && e.parameter.action === "SEED_INITIAL_MISC_VOUCHERS") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       const sheet = getOrCreateMiscSheet(ss);
@@ -3025,8 +3109,8 @@ function doGet(e) {
         }
       });
 
-      bumpDataVersion(['VOUCHERS']);
       SpreadsheetApp.flush();
+      bumpDataVersion(['VOUCHERS']);
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         action: "SEED_INITIAL_MISC_VOUCHERS",
@@ -3036,6 +3120,8 @@ function doGet(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     } catch (sErr) {
       return ContentService.createTextOutput(JSON.stringify({ error: sErr.message, stack: sErr.stack })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
@@ -3091,6 +3177,10 @@ function doGet(e) {
 
   // Populate missing RUPS vouchers directly into New tab
   if (e && e.parameter && e.parameter.action === "INGEST_MISSING_SCREENSHOT_VOUCHERS") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const ss = getSpreadsheet();
       const vouchers = [
@@ -3113,16 +3203,22 @@ function doGet(e) {
         inserted.push(v);
       });
 
-      bumpDataVersion(['VOUCHERS', 'CORE']);
       SpreadsheetApp.flush();
+      bumpDataVersion(['VOUCHERS', 'CORE']);
       return ContentService.createTextOutput(JSON.stringify({ success: true, inserted: inserted })).setMimeType(ContentService.MimeType.JSON);
     } catch (popErr) {
       return ContentService.createTextOutput(JSON.stringify({ error: popErr.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
   // Remediation handler for "RuPay Income" tab dates
   if (e && e.parameter && e.parameter.action === "REMEDIATE_RUPAY_INCOME_DATES") {
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(30000)) {
+      return ContentService.createTextOutput(JSON.stringify({ error: "Server is busy processing another write operation. Please retry in a moment." })).setMimeType(ContentService.MimeType.JSON);
+    }
     try {
       const isDryRun = e.parameter.dryRun === "true" || e.parameter.dryRun === "1";
       const ss = getSpreadsheet();
@@ -3244,8 +3340,8 @@ function doGet(e) {
         colBRange.setValues(newColBValues);
         colBRange.setNumberFormat("dd/MM/yy");
         colBRange.setHorizontalAlignment("center");
-        bumpDataVersion(['INCOME']);
         SpreadsheetApp.flush();
+        bumpDataVersion(['INCOME']);
       }
 
       return ContentService.createTextOutput(JSON.stringify({
@@ -3257,6 +3353,8 @@ function doGet(e) {
       }, null, 2)).setMimeType(ContentService.MimeType.JSON);
     } catch(err) {
       return ContentService.createTextOutput(JSON.stringify({ error: err.message })).setMimeType(ContentService.MimeType.JSON);
+    } finally {
+      try { lock.releaseLock(); } catch(_) {}
     }
   }
 
@@ -3432,6 +3530,7 @@ function doGet(e) {
       }
 
       SpreadsheetApp.flush();
+      bumpDataVersion(['INCOME']);
 
       // Step 3: Tally "RuPay Income" against "RuPayIncomeBackup"
       const currentVals = incomeSheet.getDataRange().getValues();
@@ -3595,8 +3694,8 @@ function doGet(e) {
         }
       }
 
-      bumpDataVersion(['INCOME', 'VOUCHERS']);
       SpreadsheetApp.flush();
+      bumpDataVersion(['INCOME', 'VOUCHERS']);
 
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
@@ -3774,7 +3873,7 @@ function doGet(e) {
 
       // If sheet already has data, do not overwrite; otherwise insert dummy schema template
       if (sheet.getLastRow() <= 1) {
-        const dummyBenefits = Array(13).fill("Available");
+        const dummyBenefits = Array(13).fill("Unredeemed");
         appendCleanDataRow(sheet, [
           "Sample Bank", "Credit", "Sample RuPay Select", "NA", "'6521000000000001", "'12/30", "'000", "ACTIVE", "Template card", ...dummyBenefits, nowStr
         ]);
@@ -3900,6 +3999,9 @@ function doGet(e) {
     // Trigger on-demand reconciliation of pending vouchers
     if (e && e.parameter && e.parameter.reconcile === "true") {
       const rec = reconcilePendingVouchers(ss);
+      if (rec.length > 0) {
+        bumpDataVersion(['VOUCHERS']);
+      }
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         count: rec.length,
@@ -4525,129 +4627,163 @@ function doPost(e) {
 
     // 0A. Request Email OTP (strictly to vibhavoswal3@gmail.com)
     if (data.action === "REQUEST_OTP") {
-      const props = PropertiesService.getScriptProperties();
-      const now = Date.now();
-      
-      // 1. Rate Limit Cooldown: 60s
-      const lastSent = Number(props.getProperty("VAULT_OTP_LAST_SENT") || 0);
-      if (lastSent && (now - lastSent < 60000)) {
-        const waitSec = Math.ceil((60000 - (now - lastSent)) / 1000);
+      const otpLock = LockService.getScriptLock();
+      if (!otpLock.tryLock(10000)) {
         return ContentService.createTextOutput(JSON.stringify({
-          error: "Rate limit: Please wait " + waitSec + " seconds before requesting another code."
+          error: "Server is busy processing another request. Please retry in a moment."
         })).setMimeType(ContentService.MimeType.JSON);
       }
-
-      // 2. Rate Limit Hourly: max 10 per hour
-      const hourlyWindow = Number(props.getProperty("VAULT_OTP_HOURLY_WINDOW") || 0);
-      let hourlyCount = Number(props.getProperty("VAULT_OTP_HOURLY_COUNT") || 0);
-      if (!hourlyWindow || now - hourlyWindow > 3600000) {
-        hourlyCount = 0;
-        props.setProperty("VAULT_OTP_HOURLY_WINDOW", String(now));
-      }
-      if (hourlyCount >= 10) {
-        return ContentService.createTextOutput(JSON.stringify({
-          error: "Rate limit: Maximum 10 verification codes per hour reached. Please try again later."
-        })).setMimeType(ContentService.MimeType.JSON);
-      }
-
-      // 3. Generate 6-digit OTP
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
-      
-      // 4. Store in PropertiesService: 10 min TTL (guaranteed across all Google worker nodes)
-      props.setProperties({
-        "VAULT_ACTIVE_OTP": otp,
-        "VAULT_OTP_EXPIRES_AT": String(now + 10 * 60 * 1000), // 10 minutes
-        "VAULT_OTP_LAST_SENT": String(now),
-        "VAULT_OTP_HOURLY_COUNT": String(hourlyCount + 1)
-      });
-
-      // 5. Send Email via GmailApp (Clean subject line with zero emojis & responsive HTML card)
       try {
-        const subject = "[Card & Voucher Manager] Login Code: " + otp + " (Valid for 10 mins)";
-        const plainBody = "Card & Voucher Manager verification code:\n\n      " + otp + "\n\nValid for 10 minutes.\n\n— Card & Voucher Manager";
+        const props = PropertiesService.getScriptProperties();
+        const now = Date.now();
+        
+        // 1. Rate Limit Cooldown: 60s
+        const lastSent = Number(props.getProperty("VAULT_OTP_LAST_SENT") || 0);
+        if (lastSent && (now - lastSent < 60000)) {
+          const waitSec = Math.ceil((60000 - (now - lastSent)) / 1000);
+          return ContentService.createTextOutput(JSON.stringify({
+            error: "Rate limit: Please wait " + waitSec + " seconds before requesting another code."
+          })).setMimeType(ContentService.MimeType.JSON);
+        }
 
-        const htmlBody = '<!DOCTYPE html>' +
-          '<html lang="en">' +
-          '<head>' +
-          '<meta charset="UTF-8">' +
-          '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
-          '<style>' +
-          ':root { color-scheme: light dark; supported-color-schemes: light dark; } ' +
-          '@media (prefers-color-scheme: dark) { ' +
-          '.vault-card { background-color: #141517 !important; border-color: rgba(255, 255, 255, 0.08) !important; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4) !important; } ' +
-          '.vault-brand { color: #a1a1aa !important; } ' +
-          '.vault-code { color: #34d399 !important; } ' +
-          '.vault-sub { color: #71717a !important; } ' +
-          '} ' +
-          '</style>' +
-          '</head>' +
-          '<body style="margin: 0; padding: 36px 12px; background-color: transparent; font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif;">' +
-          '<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: transparent; border-collapse: collapse;">' +
-          '<tr>' +
-          '<td align="center" style="background-color: transparent; padding: 0;">' +
-          '<div class="vault-card" style="max-width: 340px; width: 100%; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 20px; padding: 32px 20px; box-sizing: border-box; text-align: center; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);">' +
-          '<div class="vault-brand" style="font-size: 11px; font-weight: 700; color: #71717a; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px;">' +
-          'Card &amp; Voucher Manager' +
-          '</div>' +
-          '<div class="vault-code" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 40px; font-weight: 700; letter-spacing: 8px; color: #0C8C46; text-indent: 8px; margin: 10px 0 14px 0;">' +
-          otp +
-          '</div>' +
-          '<div class="vault-sub" style="font-size: 12.5px; color: #71717a; margin: 0;">' +
-          'Valid for 10 minutes' +
-          '</div>' +
-          '</div>' +
-          '</td>' +
-          '</tr>' +
-          '</table>' +
-          '</body>' +
-          '</html>';
+        // 2. Rate Limit Hourly: max 10 per hour
+        const hourlyWindow = Number(props.getProperty("VAULT_OTP_HOURLY_WINDOW") || 0);
+        let hourlyCount = Number(props.getProperty("VAULT_OTP_HOURLY_COUNT") || 0);
+        if (!hourlyWindow || now - hourlyWindow > 3600000) {
+          hourlyCount = 0;
+          props.setProperty("VAULT_OTP_HOURLY_WINDOW", String(now));
+        }
+        if (hourlyCount >= 10) {
+          return ContentService.createTextOutput(JSON.stringify({
+            error: "Rate limit: Maximum 10 verification codes per hour reached. Please try again later."
+          })).setMimeType(ContentService.MimeType.JSON);
+        }
 
-        GmailApp.sendEmail(
-          AUTHORIZED_USER,
-          subject,
-          plainBody,
-          { htmlBody: htmlBody }
-        );
-      } catch (err) {
+        // 3. Generate 6-digit OTP
+        const otp = String(Math.floor(100000 + Math.random() * 900000));
+
+        // 4. Send Email via GmailApp first so failed delivery never consumes rate limit or leaves orphan OTP
+        try {
+          const subject = "[Card & Voucher Manager] Login Code: " + otp + " (Valid for 10 mins)";
+          const plainBody = "Card & Voucher Manager verification code:\n\n      " + otp + "\n\nValid for 10 minutes.\n\n— Card & Voucher Manager";
+
+          const htmlBody = '<!DOCTYPE html>' +
+            '<html lang="en">' +
+            '<head>' +
+            '<meta charset="UTF-8">' +
+            '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+            '<style>' +
+            ':root { color-scheme: light dark; supported-color-schemes: light dark; } ' +
+            '@media (prefers-color-scheme: dark) { ' +
+            '.vault-card { background-color: #141517 !important; border-color: rgba(255, 255, 255, 0.08) !important; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4) !important; } ' +
+            '.vault-brand { color: #a1a1aa !important; } ' +
+            '.vault-code { color: #34d399 !important; } ' +
+            '.vault-sub { color: #71717a !important; } ' +
+            '} ' +
+            '</style>' +
+            '</head>' +
+            '<body style="margin: 0; padding: 36px 12px; background-color: transparent; font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Helvetica, Arial, sans-serif;">' +
+            '<table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: transparent; border-collapse: collapse;">' +
+            '<tr>' +
+            '<td align="center" style="background-color: transparent; padding: 0;">' +
+            '<div class="vault-card" style="max-width: 340px; width: 100%; background-color: #ffffff; border: 1px solid #e5e7eb; border-radius: 20px; padding: 32px 20px; box-sizing: border-box; text-align: center; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);">' +
+            '<div class="vault-brand" style="font-size: 11px; font-weight: 700; color: #71717a; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 12px;">' +
+            'Card &amp; Voucher Manager' +
+            '</div>' +
+            '<div class="vault-code" style="font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 40px; font-weight: 700; letter-spacing: 8px; color: #0C8C46; text-indent: 8px; margin: 10px 0 14px 0;">' +
+            otp +
+            '</div>' +
+            '<div class="vault-sub" style="font-size: 12.5px; color: #71717a; margin: 0;">' +
+            'Valid for 10 minutes' +
+            '</div>' +
+            '</div>' +
+            '</td>' +
+            '</tr>' +
+            '</table>' +
+            '</body>' +
+            '</html>';
+
+          GmailApp.sendEmail(
+            AUTHORIZED_USER,
+            subject,
+            plainBody,
+            { htmlBody: htmlBody }
+          );
+        } catch (err) {
+          return ContentService.createTextOutput(JSON.stringify({
+            error: "Failed to send email: " + err.message
+          })).setMimeType(ContentService.MimeType.JSON);
+        }
+
+        // 5. Persist OTP + cooldowns atomically after email send succeeds
+        props.setProperties({
+          "VAULT_ACTIVE_OTP": otp,
+          "VAULT_OTP_EXPIRES_AT": String(now + 10 * 60 * 1000), // 10 minutes
+          "VAULT_OTP_LAST_SENT": String(now),
+          "VAULT_OTP_HOURLY_COUNT": String(hourlyCount + 1),
+          "VAULT_OTP_FAIL_COUNT": "0"
+        });
+
         return ContentService.createTextOutput(JSON.stringify({
-          error: "Failed to send email: " + err.message
+          success: true,
+          message: "Verification code sent to " + AUTHORIZED_USER,
+          cooldownSeconds: 60
         })).setMimeType(ContentService.MimeType.JSON);
+      } finally {
+        try { otpLock.releaseLock(); } catch(_) {}
       }
-
-      return ContentService.createTextOutput(JSON.stringify({
-        success: true,
-        message: "Verification code sent to " + AUTHORIZED_USER,
-        cooldownSeconds: 60
-      })).setMimeType(ContentService.MimeType.JSON);
     }
 
     // 0B. Verify OTP and issue 1-Week Session Token
     if (data.action === "VERIFY_OTP") {
-      const props = PropertiesService.getScriptProperties();
-      const storedOtp = props.getProperty("VAULT_ACTIVE_OTP");
-      const expiresAt = Number(props.getProperty("VAULT_OTP_EXPIRES_AT") || 0);
-      const now = Date.now();
-      const enteredOtp = String(data.otp || "").trim();
-
-      if (!storedOtp || !expiresAt || now > expiresAt || storedOtp !== enteredOtp) {
+      const otpLock = LockService.getScriptLock();
+      if (!otpLock.tryLock(10000)) {
         return ContentService.createTextOutput(JSON.stringify({
-          error: "Invalid or expired verification code."
+          error: "Server is busy processing another request. Please retry in a moment."
         })).setMimeType(ContentService.MimeType.JSON);
       }
+      try {
+        const props = PropertiesService.getScriptProperties();
+        const storedOtp = props.getProperty("VAULT_ACTIVE_OTP");
+        const expiresAt = Number(props.getProperty("VAULT_OTP_EXPIRES_AT") || 0);
+        const now = Date.now();
+        const enteredOtp = String(data.otp || "").trim();
 
-      // Burn OTP on successful use
-      props.deleteProperty("VAULT_ACTIVE_OTP");
-      props.deleteProperty("VAULT_OTP_EXPIRES_AT");
+        if (!storedOtp || !expiresAt || now > expiresAt || storedOtp !== enteredOtp) {
+          if (storedOtp && expiresAt && now <= expiresAt) {
+            const failCount = Number(props.getProperty("VAULT_OTP_FAIL_COUNT") || 0) + 1;
+            if (failCount >= 5) {
+              props.deleteProperty("VAULT_ACTIVE_OTP");
+              props.deleteProperty("VAULT_OTP_EXPIRES_AT");
+              props.deleteProperty("VAULT_OTP_FAIL_COUNT");
+              return ContentService.createTextOutput(JSON.stringify({
+                error: "Too many failed attempts. Please request a new verification code."
+              })).setMimeType(ContentService.MimeType.JSON);
+            }
+            props.setProperty("VAULT_OTP_FAIL_COUNT", String(failCount));
+          }
+          return ContentService.createTextOutput(JSON.stringify({
+            error: "Invalid or expired verification code."
+          })).setMimeType(ContentService.MimeType.JSON);
+        }
 
-      // Generate 1-Week session token
-      const session = generateSessionToken(AUTHORIZED_USER);
+        // Burn OTP and reset attempt counter on successful use
+        props.deleteProperty("VAULT_ACTIVE_OTP");
+        props.deleteProperty("VAULT_OTP_EXPIRES_AT");
+        props.deleteProperty("VAULT_OTP_FAIL_COUNT");
 
-      return ContentService.createTextOutput(JSON.stringify({
-        success: true,
-        token: session.token,
-        expiry: session.expiry,
-        user: AUTHORIZED_USER
-      })).setMimeType(ContentService.MimeType.JSON);
+        // Generate 1-Week session token
+        const session = generateSessionToken(AUTHORIZED_USER);
+
+        return ContentService.createTextOutput(JSON.stringify({
+          success: true,
+          token: session.token,
+          expiry: session.expiry,
+          user: AUTHORIZED_USER
+        })).setMimeType(ContentService.MimeType.JSON);
+      } finally {
+        try { otpLock.releaseLock(); } catch(_) {}
+      }
     }
 
     // Protected actions: Validate 1-Week HMAC Session Token
@@ -4664,18 +4800,31 @@ function doPost(e) {
       const startTime = Date.now();
       let countBefore = 0;
       let countAfter = 0;
-      const newSheet = ss.getSheetByName("New");
-      if (newSheet) countBefore = Math.max(0, newSheet.getLastRow() - 1);
+      const beforeNewSheet = ss.getSheetByName("New");
+      if (beforeNewSheet) countBefore = Math.max(0, beforeNewSheet.getLastRow() - 1);
 
+      let ingestError = null;
       try {
         processRupayEmails();
       } catch (errIngest) {
         console.warn("TRIGGER_GMAIL_INGEST error:", errIngest.message);
+        ingestError = errIngest.message || "Email scan failed";
       }
 
-      if (newSheet) countAfter = Math.max(0, newSheet.getLastRow() - 1);
+      const afterNewSheet = ss.getSheetByName("New");
+      if (afterNewSheet) countAfter = Math.max(0, afterNewSheet.getLastRow() - 1);
       const newVouchersCount = Math.max(0, countAfter - countBefore);
       const durationMs = Date.now() - startTime;
+
+      if (ingestError) {
+        return ContentService.createTextOutput(JSON.stringify({
+          error: ingestError,
+          action: "TRIGGER_GMAIL_INGEST",
+          newVouchersCount: newVouchersCount,
+          durationMs: durationMs,
+          totalStaged: countAfter
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
 
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
@@ -5539,7 +5688,7 @@ function doPost(e) {
               rowData[2], // Card_Name
               "'" + String(rowData[3] || 'NA').replace(/^'/, ''), // Linked_Account
               "'" + rowNum, // Card_Number
-              "'" + String(rowData[5] || '').replace(/^'/, ''), // Expiry
+              "'" + formatSheetExpiryCell(rowData[5]), // Expiry
               "'" + String(rowData[6] || '').replace(/^'/, ''), // CVV
               "BLOCKED",
               formatISTTimestamp(new Date()), // Blocked_Timestamp
@@ -5634,7 +5783,7 @@ function doPost(e) {
               oldRowData[2], // Card_Name
               "'" + String(oldRowData[3] || 'NA').replace(/^'/, ''),
               "'" + rowNum,
-              "'" + String(oldRowData[5] || '').replace(/^'/, ''),
+              "'" + formatSheetExpiryCell(oldRowData[5]),
               "'" + String(oldRowData[6] || '').replace(/^'/, ''),
               "BLOCKED",
               formatISTTimestamp(new Date()),
@@ -5730,8 +5879,7 @@ function doPost(e) {
 
     // 6D. Unblock Card (Reverses BLOCK_CARD: Moves row from "Blocked Cards" back to "Active Cards")
     if (data.action === "UNBLOCK_CARD") {
-      let aSheet = ss.getSheetByName("Active Cards");
-      if (!aSheet) aSheet = ss.insertSheet("Active Cards");
+      const aSheet = getOrInitActiveCardsSheet(ss);
       const bSheet = ss.getSheetByName("Blocked Cards");
       const targetCardNum = String(data.cardNumber || data.id || '').replace(/['\s]/g, '').trim();
       let restored = false;
@@ -5749,7 +5897,7 @@ function doPost(e) {
               rowData[2], // Card_Name
               "'" + String(rowData[3] || 'NA').replace(/^'/, ''), // Linked_Account
               "'" + bNum, // Card_Number
-              "'" + String(rowData[5] || '').replace(/^'/, ''), // Expiry
+              "'" + formatSheetExpiryCell(rowData[5]), // Expiry
               "'" + String(rowData[6] || '').replace(/^'/, ''), // CVV
               "ACTIVE",
               restoredNotes, // Preserved user notes
@@ -5832,7 +5980,7 @@ function doPost(e) {
               rowData[2], // Card_Name
               "'" + String(rowData[3] || 'NA').replace(/^'/, ''),
               "'" + bNum,
-              "'" + String(rowData[5] || '').replace(/^'/, ''),
+              "'" + formatSheetExpiryCell(rowData[5]),
               "'" + String(rowData[6] || '').replace(/^'/, ''),
               "ACTIVE",
               restoredNotes, // Preserved user notes
@@ -5883,10 +6031,28 @@ function doPost(e) {
 
     // 6C. Add Brand New Card (With Idempotency & Deduplication Shield)
     if (data.action === "ADD_CARD") {
-      let aSheet = ss.getSheetByName("Active Cards");
-      if (!aSheet) aSheet = ss.insertSheet("Active Cards");
+      const aSheet = getOrInitActiveCardsSheet(ss);
       const c = data.card || data;
       const cardNum = String(c.cardNumber || '').replace(/['\s]/g, '').trim();
+
+      if (!cardNum || cardNum.length < 12) {
+        return ContentService.createTextOutput(JSON.stringify({
+          error: "Valid card number is required.",
+          action: "ADD_CARD"
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+
+      // Reactivation guard: purge matching card from Blocked Cards if present
+      const bSheet = ss.getSheetByName("Blocked Cards");
+      if (bSheet) {
+        const bRows = bSheet.getDataRange().getValues();
+        for (let b = bRows.length - 1; b >= 1; b--) {
+          const bCardNum = String(bRows[b][4] || '').replace(/['\s]/g, '').trim();
+          if (bCardNum === cardNum) {
+            bSheet.deleteRow(b + 1);
+          }
+        }
+      }
 
       if (aSheet && cardNum) {
         const bank = c.bank || 'PNB';
@@ -6031,14 +6197,16 @@ function doPost(e) {
     // 6E. Delete / Purge Miscellaneous Voucher (Used for Undo & Safeguard Verification)
     if (data.action === "DELETE_MISC_VOUCHER") {
       const sheet = ss.getSheetByName("Misc");
-      const voucherCode = String(data.voucherCode || data.code || data.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+      const rawCode = String(data.voucherCode || data.code || '').replace(/^'/, '').trim().toUpperCase();
+      const rawBid = String(data.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+      const matchTarget = rawCode || (rawBid.startsWith('RUPS-') ? rawBid : '');
       let deleted = false;
-      if (sheet && voucherCode) {
+      if (sheet && matchTarget) {
         const vals = sheet.getDataRange().getValues();
         for (let i = vals.length - 1; i >= 1; i--) {
           const rowBid = String(vals[i][0] || '').replace(/^'/, '').trim().toUpperCase();
           const rowCode = String(vals[i][1] || '').replace(/^'/, '').trim().toUpperCase();
-          if (rowCode === voucherCode || (voucherCode && rowBid === voucherCode)) {
+          if ((rawCode && rowCode === rawCode) || (!rawCode && rawBid && rowBid === rawBid)) {
             sheet.deleteRow(i + 1);
             deleted = true;
           }
@@ -6049,7 +6217,7 @@ function doPost(e) {
         success: true,
         action: "DELETE_MISC_VOUCHER",
         deleted: deleted,
-        voucherCode: voucherCode
+        voucherCode: matchTarget
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -6127,6 +6295,8 @@ function doPost(e) {
             let targetCol = 0;
             if (bName.includes("cult live") || bName.includes("cultlive") || bName.includes("live")) {
               targetCol = 13;
+            } else if (bName.includes("times") || bName.includes("amazon pay")) {
+              targetCol = 0;
             } else {
               for (const key in brandColMap) {
                 if (bName.includes(key)) {
@@ -6195,20 +6365,23 @@ function doPost(e) {
         platform: data.platform
       }];
       const sRows = sSheet.getDataRange().getValues();
+      const rowByCodeUpper = {};
+      for (let i = 1; i < sRows.length; i++) {
+        const key = String(sRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
+        if (key && !rowByCodeUpper[key]) rowByCodeUpper[key] = i + 1;
+      }
+      const PLACEHOLDER_SHARED = new Set(['PENDING', 'PENDING REVALIDATION', 'PENDING_REVALIDATION', 'REVALIDATED', 'PROCESSING', '-']);
       const logged = [];
 
       items.forEach(item => {
-        const itemCode = (item.code && item.code !== 'Pending' && item.code !== '-') ? item.code : (item.bookingId || item.code || '');
+        const rawCode = String(item.code || '').replace(/^'/, '').trim();
+        const rawCodeUpper = rawCode.toUpperCase();
+        const isPlaceholder = !rawCode || PLACEHOLDER_SHARED.has(rawCodeUpper) || /^processing/i.test(rawCode);
+        const itemCode = !isPlaceholder ? rawCode : String(item.bookingId || item.code || '').replace(/^'/, '').trim();
         if (!itemCode) return;
         const cStr = String(itemCode).replace(/^'/, '').trim();
         const cStrUpper = cStr.toUpperCase();
-        let foundIndex = -1;
-        for (let i = 1; i < sRows.length; i++) {
-          if (String(sRows[i][0] || '').replace(/^'/, '').trim().toUpperCase() === cStrUpper) {
-            foundIndex = i + 1;
-            break;
-          }
-        }
+        const foundIndex = rowByCodeUpper[cStrUpper] || -1;
 
         const timeStr = formatISTTimestamp(new Date());
         if (foundIndex > 0) {
@@ -6217,7 +6390,7 @@ function doPost(e) {
           if (item.platform) sSheet.getRange(foundIndex, 7).setValue(item.platform);
           sSheet.getRange(foundIndex, 8).setValue(true);
         } else {
-          appendCleanDataRow(sSheet, [
+          const insertedIdx = appendCleanDataRow(sSheet, [
             `'${cStr}`,
             item.brand || 'Voucher',
             item.amount || 0,
@@ -6227,6 +6400,7 @@ function doPost(e) {
             item.platform || "WhatsApp",
             true
           ]);
+          rowByCodeUpper[cStrUpper] = insertedIdx;
         }
         logged.push(cStr);
       });
@@ -6560,6 +6734,12 @@ function doPost(e) {
       const cardVal = String(data.card || '').trim();
 
       const comp = parseDateComponents(dateStr);
+      if (dateStr && !comp) {
+        return ContentService.createTextOutput(JSON.stringify({
+          error: "Invalid date format. Expected DD/MM/YY.",
+          action: "RECORD_INCOME_ENTRY"
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
       const dateMs = comp ? new Date(comp.year, comp.month - 1, comp.day).getTime() : 0;
       let cellDateValue = dateStr;
       if (comp) {
@@ -6696,6 +6876,9 @@ function doPost(e) {
       const rawCodes = data.codes || (data.code ? [data.code] : []);
       const codes = new Set((Array.isArray(rawCodes) ? rawCodes : [rawCodes]).map(c => String(c).replace(/^'/, '').trim().toUpperCase()).filter(Boolean));
       if (data.bookingId) codes.add(String(data.bookingId).replace(/^'/, '').trim().toUpperCase());
+      if (data.bookingIds && Array.isArray(data.bookingIds)) {
+        data.bookingIds.forEach(b => codes.add(String(b).replace(/^'/, '').trim().toUpperCase()));
+      }
       const restored = [];
       if (sSheet && codes.size > 0) {
         const sRows = sSheet.getDataRange().getValues();
@@ -6752,6 +6935,12 @@ function doPost(e) {
         })).setMimeType(ContentService.MimeType.JSON);
       }
       const comp = parseDateComponents(dateStr);
+      if (dateStr && !comp) {
+        return ContentService.createTextOutput(JSON.stringify({
+          error: "Invalid date format. Expected DD/MM/YY.",
+          action: "RECORD_INCOME_ENTRY"
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
       const dateMs = comp ? new Date(comp.year, comp.month - 1, comp.day).getTime() : 0;
       if (!dateMs || dateMs <= 0) {
         return ContentService.createTextOutput(JSON.stringify({
@@ -6831,8 +7020,8 @@ function doPost(e) {
           }
         }
       } else {
-        // Find in Brand tab (including Unassigned) without premature deletion
-        const brandSheet = ss.getSheetByName(targetBrand) || ss.getSheetByName(rawBrand) || getTargetBrandSheet(ss, targetBrand || rawBrand);
+        // Find in Brand/Misc tab without auto-creating an empty Unassigned tab just to search
+        const brandSheet = ss.getSheetByName(targetBrand) || ss.getSheetByName(rawBrand) || ss.getSheetByName("Misc");
         if (brandSheet) {
           const bRows = brandSheet.getDataRange().getValues();
           const targetBidUpper = rawBid.replace(/^'/, '').trim().toUpperCase();
@@ -6937,7 +7126,7 @@ function doPost(e) {
           finalCard,             // Col 8: Card
           "REDEEMED",            // Col 9: Status
           redeemedTs,            // Col 10: Redeemed Timestamp (IST)
-          isStaging ? "New" : targetBrand, // Col 11: Original Tab
+          isStaging ? "New" : (sourceToDelete ? sourceToDelete.sheet.getName() : targetBrand), // Col 11: Original Tab
           finalAppendedTs,       // Col 12: Appended Timestamp (IST)
           true                   // Col 13: Display in UI
         ]);
@@ -7472,6 +7661,9 @@ function promoteTombstones(ss, hasLock) {
     }
 
     SpreadsheetApp.flush();
+    if (!hasLock && promotedTotal > 0) {
+      bumpDataVersion(['VOUCHERS']);
+    }
     console.log(`promoteTombstones: Successfully archived ${promotedTotal} records to Deleted_Tombstones.`);
     return { success: true, action: "PROMOTE_TOMBSTONES", promotedCount: promotedTotal };
   } catch (err) {
