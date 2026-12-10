@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "RuPay Select Voucher Vault Engine & PWA",
   "scripts": {
+    "build:css": "node scripts/inline-tailwind.mjs",
     "gas:login": "clasp login",
     "gas:status": "clasp status",
     "gas:pull": "clasp pull",
@@ -10,6 +11,7 @@
     "gas:deploy": "clasp deploy"
   },
   "devDependencies": {
-    "@google/clasp": "^3.4.1"
+    "@google/clasp": "^3.4.1",
+    "tailwindcss": "^3.4.19"
   }
 }

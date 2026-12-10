@@ -25,10 +25,6 @@ const UNIFIED_CARD_HEADERS = [
   "Card ID", "Bank", "Card Type", "Network", "BIN", "Last 4", "Nickname", "Status", "Claimed Quota", "Total Quota", "Blocked Date", "Notes", "Last Updated (IST)"
 ];
 
-const UNIFIED_SHARED_HEADERS = [
-  "Code", "Brand", "Amount", "PIN", "Shared Timestamp (IST)", "Status", "Platform", "Display in UI"
-];
-
 const UNIFIED_COOLDOWN_HEADERS = [
   "Account ID", "Last Redemption Time (IST)", "Status", "Last Updated (IST)"
 ];
@@ -43,7 +39,6 @@ const SYSTEM_SHEET_NAMES = new Set([
   "Active Cards",
   "Blocked Cards",
   "Bank Accounts",
-  "Shared_Activity",
   "Redeemed",
   "RuPay Income",
   "RuPay Charges",
@@ -70,8 +65,41 @@ function getSpreadsheet() {
 const CANONICAL_BRAND_TABS = new Set([
   "Lakme", "FourFountains", "Kalyan", "Myntra", "BigBasket", "Reliance",
   "Apollo", "AmazonPrime", "CultFit", "TimesPrime", "TattvaSpa", "TaxSpanner",
-  "Thyrocare", "Uber", "Decathlon", "SwiggyOne", "Misc"
+  "Thyrocare", "Uber", "Decathlon", "SwiggyOne", "ITC", "Misc"
 ]);
+
+const PLACEHOLDER_VOUCHER_CODES = new Set([
+  "", "-", "NA", "N/A", "PENDING", "PENDING REVALIDATION", "PENDING_REVALIDATION",
+  "REVALIDATED", "REVALIDATION_COMPLETED", "DIRECT REDEMPTION", "REDEMPTION PROCESS", "NO CODE"
+]);
+
+function isPlaceholderVoucherCode(code) {
+  const upper = String(code || "").replace(/^'/, "").trim().toUpperCase();
+  if (!upper) return true;
+  if (PLACEHOLDER_VOUCHER_CODES.has(upper)) return true;
+  return /processing|revalidat/i.test(upper);
+}
+
+function isValidExtractedVoucherCode(rawVal) {
+  const val = String(rawVal || "").trim();
+  if (!val || !/[A-Za-z0-9]{2,}/.test(val)) return false;
+  if (val.toUpperCase().startsWith("RUPS")) return false;
+  if (/^\/service/i.test(val)) return false;
+  if (/payment|validation|on\s*hold|\bterms\b|\bkindly\b/i.test(val)) return false;
+  if (/^(?:pin|valid|expiry|date|amount|value|booking|service)\s*[:#-]?$/i.test(val)) return false;
+  // Reject instructional email prose mistakenly captured after "Voucher/Coupon Code"
+  if (/[':]\s*$/.test(val) || /['’]/.test(val)) return false;
+  if (/\b(?:before|after|during|redeem|redeeming|section|app|website|portal|step|click|enter|apply|select|check|please|below|above|following|using|your|the)\b/i.test(val) && !/\/pin\s*[:#-]/i.test(val)) {
+    return false;
+  }
+  const hasInlinePin = /\/pin\s*[:#-]/i.test(val) || /\bpin\s*[:#-]/i.test(val) || /^[A-Za-z0-9\-]+\s*\/\s*\d{3,8}$/.test(val);
+  const words = val.split(/\s+/).filter(Boolean);
+  if (!hasInlinePin && words.length >= 2) {
+    // Valid voucher codes are single tokens unless paired with PIN; reject multi-word phrases
+    return false;
+  }
+  return true;
+}
 
 function getOrCreateMiscSheet(ss) {
   let sheet = ss.getSheetByName("Misc");
@@ -159,6 +187,22 @@ function parseDateComponents(dateVal) {
       }
       return { year: y, month: m, day: d };
     }
+  }
+
+  const monthTextMatch = clean.match(/^(\d{1,2})(?:st|nd|rd|th)?[\s\-\.]+([A-Za-z]{3,9})[\s\-\.]+(\d{2,4})$/i);
+  if (monthTextMatch) {
+    const d = parseInt(monthTextMatch[1], 10);
+    const mPrefix = monthTextMatch[2].slice(0, 3).toLowerCase();
+    const mIdx = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(mPrefix);
+    let y = parseInt(monthTextMatch[3], 10);
+    if (y < 100) y = 2000 + y;
+    if (mIdx !== -1 && d >= 1 && d <= 31 && y >= 1900 && y <= 2100) {
+      const dt = new Date(y, mIdx, d);
+      if (dt.getFullYear() === y && dt.getMonth() === mIdx && dt.getDate() === d) {
+        return { year: y, month: mIdx + 1, day: d };
+      }
+    }
+    return null;
   }
 
   const parsed = Date.parse(clean);
@@ -530,58 +574,126 @@ function getOrCreateHmacSecret() {
   return secret;
 }
 
-function getDataVersionInfo(ss, forceDriveCheck) {
+/**
+ * Reads partition version counters from ScriptProperties in a single call (~13 ms).
+ */
+function readPartitionVersionsFast() {
   const props = PropertiesService.getScriptProperties();
-  let ver = props.getProperty("APP_DATA_VERSION");
-  let lastUpdated = props.getProperty("LAST_UPDATED_MS");
-  let verCore = props.getProperty("VER_CORE");
-  let verVouchers = props.getProperty("VER_VOUCHERS");
-  let verIncome = props.getProperty("VER_INCOME");
+  const all = props.getProperties();
+  let ver = all.APP_DATA_VERSION;
+  let lastUpdated = all.LAST_UPDATED_MS;
+  let verCore = all.VER_CORE;
+  let verBanks = all.VER_BANKS;
+  let verVouchers = all.VER_VOUCHERS;
+  let verIncome = all.VER_INCOME;
 
-  if (!ver || !lastUpdated || !verCore || !verVouchers || !verIncome) {
+  if (!ver || !lastUpdated || !verCore || !verBanks || !verVouchers || !verIncome) {
     const baseVer = ver || "1";
     ver = baseVer;
     lastUpdated = lastUpdated || String(Date.now());
     verCore = verCore || baseVer;
+    verBanks = verBanks || verCore;
     verVouchers = verVouchers || baseVer;
     verIncome = verIncome || baseVer;
     props.setProperties({
       "APP_DATA_VERSION": ver,
       "LAST_UPDATED_MS": lastUpdated,
       "VER_CORE": verCore,
+      "VER_BANKS": verBanks,
       "VER_VOUCHERS": verVouchers,
       "VER_INCOME": verIncome
     });
   }
 
-  let verNum = Number(ver) || 1;
-  let lastUpdatedNum = Number(lastUpdated) || Date.now();
-  let vCore = Number(verCore) || verNum;
-  let vVouchers = Number(verVouchers) || verNum;
-  let vIncome = Number(verIncome) || verNum;
+  const verNum = Number(ver) || 1;
+  return {
+    version: verNum,
+    lastUpdated: Number(lastUpdated) || Date.now(),
+    verCore: Number(verCore) || verNum,
+    verBanks: Number(verBanks) || Number(verCore) || verNum,
+    verVouchers: Number(verVouchers) || verNum,
+    verIncome: Number(verIncome) || verNum,
+    scriptProps: all
+  };
+}
 
-  // Passive DriveApp check throttled to once per 30s (unless forceDriveCheck) to avoid ~700ms RPC per request
+function getDataVersionInfo(ss, forceDriveCheck, hasLock) {
+  let info = readPartitionVersionsFast();
+  let verNum = info.version;
+  let lastUpdatedNum = info.lastUpdated;
+  let vCore = info.verCore;
+  let vBanks = info.verBanks;
+  let vVouchers = info.verVouchers;
+  let vIncome = info.verIncome;
+
+  let scriptPropsOut = info.scriptProps;
+
+  // Passive DriveApp check throttled to once per 30s (unless forceDriveCheck) without needing openById()
   try {
-    if (ss && ss.getId) {
+    const targetId = (ss && ss.getId) ? ss.getId() : SPREADSHEET_ID;
+    if (targetId) {
       const cache = CacheService.getScriptCache();
       const recentDriveCheck = !forceDriveCheck && cache.get("CACHE_DRIVE_CHECK");
       if (!recentDriveCheck) {
-        cache.put("CACHE_DRIVE_CHECK", "1", 30);
-        const driveUpdated = DriveApp.getFileById(ss.getId()).getLastUpdated().getTime();
-        if (driveUpdated > (lastUpdatedNum + 10000)) {
-          verNum++;
-          vCore++;
-          vVouchers++;
-          vIncome++;
-          lastUpdatedNum = driveUpdated;
-          props.setProperties({
-            "APP_DATA_VERSION": String(verNum),
-            "LAST_UPDATED_MS": String(lastUpdatedNum),
-            "VER_CORE": String(vCore),
-            "VER_VOUCHERS": String(vVouchers),
-            "VER_INCOME": String(vIncome)
-          });
-          invalidateAppCache();
+        const driveUpdated = DriveApp.getFileById(targetId).getLastUpdated().getTime();
+        let driveVerified = false;
+        if (driveUpdated > (lastUpdatedNum + 2000)) {
+          const applyBump = function() {
+            const latest = readPartitionVersionsFast();
+            scriptPropsOut = latest.scriptProps;
+            if (driveUpdated > (latest.lastUpdated + 2000)) {
+              verNum = latest.version + 1;
+              vCore = latest.verCore + 1;
+              vBanks = latest.verBanks + 1;
+              vVouchers = latest.verVouchers + 1;
+              vIncome = latest.verIncome + 1;
+              lastUpdatedNum = driveUpdated;
+              PropertiesService.getScriptProperties().setProperties({
+                "APP_DATA_VERSION": String(verNum),
+                "LAST_UPDATED_MS": String(lastUpdatedNum),
+                "VER_CORE": String(vCore),
+                "VER_BANKS": String(vBanks),
+                "VER_VOUCHERS": String(vVouchers),
+                "VER_INCOME": String(vIncome)
+              });
+              invalidateAppCache();
+            } else {
+              verNum = latest.version;
+              lastUpdatedNum = latest.lastUpdated;
+              vCore = latest.verCore;
+              vBanks = latest.verBanks;
+              vVouchers = latest.verVouchers;
+              vIncome = latest.verIncome;
+            }
+            driveVerified = true;
+          };
+          if (hasLock) {
+            applyBump();
+          } else {
+            const lock = LockService.getScriptLock();
+            if (lock.tryLock(5000)) {
+              try {
+                applyBump();
+              } finally {
+                try { lock.releaseLock(); } catch (_) {}
+              }
+            } else {
+              // Refresh version counters after waiting on lock without suppressing next Drive check
+              const afterWait = readPartitionVersionsFast();
+              verNum = afterWait.version;
+              lastUpdatedNum = afterWait.lastUpdated;
+              vCore = afterWait.verCore;
+              vBanks = afterWait.verBanks;
+              vVouchers = afterWait.verVouchers;
+              vIncome = afterWait.verIncome;
+              scriptPropsOut = afterWait.scriptProps;
+            }
+          }
+        } else {
+          driveVerified = true;
+        }
+        if (driveVerified) {
+          cache.put("CACHE_DRIVE_CHECK", "1", 30);
         }
       }
     }
@@ -591,16 +703,18 @@ function getDataVersionInfo(ss, forceDriveCheck) {
     version: verNum,
     lastUpdated: lastUpdatedNum,
     verCore: vCore,
+    verBanks: vBanks,
     verVouchers: vVouchers,
-    verIncome: vIncome
+    verIncome: vIncome,
+    scriptProps: scriptPropsOut
   };
 }
 
-function bumpDataVersion(partitions) {
+function bumpDataVersion(partitions, options) {
   try {
     const props = PropertiesService.getScriptProperties();
     const allProps = props.getProperties();
-    const target = Array.isArray(partitions) && partitions.length > 0 ? partitions : ['CORE', 'VOUCHERS', 'INCOME'];
+    const target = Array.isArray(partitions) && partitions.length > 0 ? partitions : ['CORE', 'BANKS', 'VOUCHERS', 'INCOME'];
     const current = Number(allProps.APP_DATA_VERSION || "1");
     const nextVer = String(current + 1);
     const nowMs = String(Date.now());
@@ -609,29 +723,54 @@ function bumpDataVersion(partitions) {
       "LAST_UPDATED_MS": nowMs
     };
     if (target.includes('CORE')) updates["VER_CORE"] = String((Number(allProps.VER_CORE || current)) + 1);
+    if (target.includes('BANKS')) updates["VER_BANKS"] = String((Number(allProps.VER_BANKS || current)) + 1);
     if (target.includes('VOUCHERS')) updates["VER_VOUCHERS"] = String((Number(allProps.VER_VOUCHERS || current)) + 1);
     if (target.includes('INCOME')) updates["VER_INCOME"] = String((Number(allProps.VER_INCOME || current)) + 1);
 
     props.setProperties(updates);
-    invalidateAppCache(target);
+    if (!(options && options.skipCacheInvalidate)) {
+      invalidateAppCache(target);
+    }
+    return {
+      version: Number(nextVer),
+      lastUpdated: Number(nowMs),
+      verCore: Number(updates["VER_CORE"] || allProps.VER_CORE || current),
+      verBanks: Number(updates["VER_BANKS"] || allProps.VER_BANKS || current),
+      verVouchers: Number(updates["VER_VOUCHERS"] || allProps.VER_VOUCHERS || current),
+      verIncome: Number(updates["VER_INCOME"] || allProps.VER_INCOME || current)
+    };
   } catch (err) {
     console.warn("Version bump warning:", err.message);
+    return null;
   }
 }
 
 function invalidateAppCache(partitions) {
   try {
     const cache = CacheService.getScriptCache();
-    const target = Array.isArray(partitions) ? partitions : ['CORE', 'VOUCHERS', 'INCOME'];
+    const isFull = !Array.isArray(partitions);
+    const target = isFull ? ['CORE', 'BANKS', 'VOUCHERS', 'INCOME'] : partitions;
     const keys = [];
+    if (isFull) keys.push(CACHE_KEEPALIVE_KEY);
     if (target.includes('CORE')) keys.push('CACHE_CORE');
+    if (isFull || target.includes('BANKS')) keys.push('CACHE_BANKS');
     if (target.includes('VOUCHERS')) {
       keys.push('CACHE_VOUCHERS_META', 'CACHE_STAGING_REDEEMED');
       for (let i = 1; i <= 50; i++) {
         keys.push('CACHE_VOUCHERS_' + i);
       }
+      for (let b = 1; b <= 4; b++) {
+        for (let idx = 0; idx < b; idx++) {
+          keys.push('CACHE_BRAND_BUCKET_' + b + '_' + idx);
+        }
+      }
     }
-    if (target.includes('INCOME')) keys.push('CACHE_INCOME');
+    if (target.includes('INCOME')) {
+      keys.push('CACHE_INCOME', 'CACHE_INCOME_META');
+      for (let i = 1; i <= 30; i++) {
+        keys.push('CACHE_INCOME_' + i);
+      }
+    }
     if (keys.length) {
       cache.removeAll(keys);
     }
@@ -847,24 +986,8 @@ function parseRupayVoucherEmail(msg) {
     };
   }
 
-  // 4. Extract Raw Coupon Code Line (handles same-line and multi-line table values)
-  let rawVal = "";
-  const codeLineMatch = body.match(/(?:Coupon|Voucher)[ \t]*Code(?:[ \t]*[:#-][ \t]*|[ \t]+)([^\r\n<]+)/i) ||
-                        body.match(/\bCode[ \t]*[:#-][ \t]*([^\r\n<]+)/i);
-  if (codeLineMatch && codeLineMatch[1].trim() && !/^[:=#-]+$/.test(codeLineMatch[1].trim())) {
-    rawVal = codeLineMatch[1].trim();
-  } else {
-    // Multi-line table fallback: "Coupon Code\n100146..."
-    const multiMatch = body.match(/(?:Coupon|Voucher)[ \t]*Code[\s\r\n:=#-]+([A-Za-z0-9\/\-_:.]+)/i);
-    if (multiMatch && multiMatch[1].trim()) {
-      const candidate = multiMatch[1].trim();
-      if (!/^(?:pin|valid|expiry|date|amount|value|booking|service)[:#=-]?$/i.test(candidate)) {
-        rawVal = candidate;
-      }
-    }
-  }
-  // Strip markdown (*, _, `, quotes), HTML entities (&nbsp;, &amp;) and surrounding whitespace
-  rawVal = rawVal
+  // 4. Extract Raw Coupon Code Line (scan all candidates; skip prose lines before the real code)
+  const cleanCandidate = (s) => String(s || "")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&#39;|&apos;/gi, "'")
@@ -872,12 +995,73 @@ function parseRupayVoucherEmail(msg) {
     .replace(/^[*_~`\s'":#-]+|[*_~`\s'"]+$/g, "")
     .trim();
 
+  const extractFirstValidCodeFromText = (txt) => {
+    if (!txt) return "";
+    // Pass 1: Explicit delimiter after Coupon/Voucher/Code (highest confidence)
+    const explicitPatterns = [
+      /(?:Coupon|Voucher)[ \t]*Code[ \t]*[:#-]+[ \t]*([^\r\n<]+)/gi,
+      /\bCode[ \t]*[:#-]+[ \t]*([^\r\n<]+)/gi
+    ];
+    for (const pat of explicitPatterns) {
+      let m;
+      while ((m = pat.exec(txt)) !== null) {
+        const cand = cleanCandidate(m[1]);
+        if (cand && !/^[:=#-]+$/.test(cand) && isValidExtractedVoucherCode(cand)) {
+          return cand;
+        }
+      }
+    }
+    // Pass 2: Same-line space-separated OR multi-line table cell after "Coupon/Voucher Code"
+    const loosePatterns = [
+      /(?:Coupon|Voucher)[ \t]*Code[ \t]+([^\r\n<]+)/gi,
+      /(?:Coupon|Voucher)[ \t]*Code[\s\r\n:=#-]+([A-Za-z0-9\/\-_:.]+)/gi
+    ];
+    for (const pat of loosePatterns) {
+      let m;
+      while ((m = pat.exec(txt)) !== null) {
+        const cand = cleanCandidate(m[1]);
+        if (cand && !/^[:=#-]+$/.test(cand) && isValidExtractedVoucherCode(cand)) {
+          return cand;
+        }
+      }
+    }
+    return "";
+  };
+
+  let rawVal = extractFirstValidCodeFromText(body);
+  if (!rawVal && htmlBody) {
+    const plainFromHtml = htmlBody
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:td|th|tr|p|div|li|h[1-6])>/gi, "\n")
+      .replace(/<[^>]+>/g, " ");
+    rawVal = extractFirstValidCodeFromText(plainFromHtml);
+  }
+
   // Guard against non-code prose, URL paths, punctuation-only strings, or disclaimer snippets
-  if (!/[A-Za-z0-9]{2,}/.test(rawVal) || /^\/service|payment|validation|on\s*hold|\bterms\b|\bkindly\b|^(?:pin|valid|expiry|date|amount|value|booking|service)\s*[:#-]/i.test(rawVal)) {
+  if (!isValidExtractedVoucherCode(rawVal)) {
     rawVal = "";
   }
 
-  // 5. Binary Check: Is it a delay placeholder or a real code?
+  // 5. ITC Direct Redemption Process: No code needed — fulfill directly to ITC brand tab with no value
+  if (brand === "ITC") {
+    return {
+      bookingId: bookingId,
+      brand: "ITC",
+      amount: 0,
+      dateOfIssue: dateOfIssue,
+      account: account,
+      code: rawVal || "Direct Redemption",
+      pin: "",
+      status: "ACTIVE",
+      receivedDate: receivedDate,
+      isDelivered: true,
+      isDirectBrandIngest: true
+    };
+  }
+
+  // 6. Binary Check: Is it a delay placeholder or a real code?
   const isProcessing = /\bprocessing\b/i.test(rawVal) || /code will be sent within|within 24[-–]48\s*hours/i.test(body);
   const isDelay = !rawVal || isProcessing || /will be sent|\bdelay\b|\bwithin\b|\bhrs\b|\bdays\b|\bpending\b|\bna\b|n\/a|\brevalidation\b/i.test(rawVal) || rawVal.toUpperCase().startsWith("RUPS");
   if (isDelay) {
@@ -958,7 +1142,9 @@ function consolidateRogueTabs(ss) {
     { rogue: "Apollo Pharmacy", canonical: "Apollo" },
     { rogue: "Cult.fit", canonical: "CultFit" },
     { rogue: "Cult.fit Elite", canonical: "CultFit" },
-    { rogue: "Times Prime", canonical: "TimesPrime" }
+    { rogue: "Times Prime", canonical: "TimesPrime" },
+    { rogue: "ITC Hotels", canonical: "ITC" },
+    { rogue: "Club ITC", canonical: "ITC" }
   ];
 
   const moved = [];
@@ -977,10 +1163,7 @@ function consolidateRogueTabs(ss) {
 
     const rRows = rSheet.getDataRange().getValues();
     const cRows = cSheet.getDataRange().getValues();
-    const isRealVoucherCode = (c) => {
-      const cu = String(c || '').replace(/^'/, '').trim().toUpperCase();
-      return cu && cu !== '-' && cu !== 'PENDING' && cu !== 'PENDING REVALIDATION' && cu !== 'REVALIDATED';
-    };
+    const isRealVoucherCode = (c) => !isPlaceholderVoucherCode(c);
     const existingBids = new Set(cRows.slice(1).map(r => String(r[0] || '').replace(/^'/, '').trim().toUpperCase()).filter(Boolean));
     const existingCodes = new Set(cRows.slice(1).map(r => String(r[1] || '').replace(/^'/, '').trim().toUpperCase()).filter(isRealVoucherCode));
 
@@ -1045,10 +1228,13 @@ function processRupayEmails() {
   }
 
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(25000)) {
-    console.warn("processRupayEmails: script is currently running in another thread, skipping.");
+  if (!lock.tryLock(30000)) {
+    console.warn("processRupayEmails: Skipped execution due to active ScriptLock.");
     return;
   }
+
+  let shouldWarmAfterLock = false;
+  let warmForceRebuild = false;
 
   try {
     const ss = getSpreadsheet();
@@ -1058,6 +1244,7 @@ function processRupayEmails() {
     const consolidatedMoved = consolidateRogueTabs(ss) || [];
     if (consolidatedMoved.length > 0) {
       bumpDataVersion(['VOUCHERS']);
+      warmForceRebuild = true;
     }
 
     // Pre-load tombstone booking IDs to prevent ghost re-ingestion
@@ -1079,6 +1266,7 @@ function processRupayEmails() {
     const ingestedLabel = getOrCreateIngestedLabel();
     const query = 'newer_than:2d (is:unread OR -(label:Ingested)) (RUPS OR subject:RUPS OR from:rupay OR "rupay@truztee.com" OR "RuPay Select")';
     let threads = [];
+    let searchOk = true;
     try {
       threads = GmailApp.search(query, 0, 30);
       try {
@@ -1089,6 +1277,7 @@ function processRupayEmails() {
         });
       } catch (_) {}
     } catch (gSearchErr) {
+      searchOk = false;
       console.warn("processRupayEmails search error:", gSearchErr.message);
       try {
         PropertiesService.getScriptProperties().setProperties({
@@ -1096,14 +1285,12 @@ function processRupayEmails() {
           'LAST_EMAIL_SYNC_STATUS': 'ERROR: ' + gSearchErr.message
         });
       } catch (_) {}
-      return;
     }
-
-    if (!threads || !threads.length) return;
 
     let hasMutated = false;
 
-    for (const thread of threads) {
+    if (searchOk && threads && threads.length > 0) {
+      for (const thread of threads) {
       // Circuit Breaker: 4-minute maximum batch execution window
       if (Date.now() - START_MS > 240000) {
         console.warn("processRupayEmails: 4-minute time budget reached, terminating batch early.");
@@ -1134,7 +1321,7 @@ function processRupayEmails() {
           continue;
         }
 
-        if (parsed.isRevalidationPending) {
+        if (parsed.isRevalidationPending && parsed.brand !== "ITC") {
           // ==========================================
           // STAGE 1.5: On Hold - Validation Pending / Payment Link Email
           // ==========================================
@@ -1151,6 +1338,19 @@ function processRupayEmails() {
             payUrl: parsed.payUrl
           });
           if (didMutateReval) hasMutated = true;
+        } else if (parsed.isDirectBrandIngest || parsed.brand === "ITC") {
+          // ==========================================
+          // DIRECT BRAND INGESTION (e.g. ITC Redemption Process — bypasses "New" tab, no value)
+          // ==========================================
+          const didInsertDirect = recordDirectBrandVoucher(ss, parsed);
+          if (didInsertDirect) {
+            hasMutated = true;
+            const msgMs = parsed.receivedDate instanceof Date ? parsed.receivedDate.getTime() : Date.now();
+            if ((Date.now() - msgMs) < (24 * 3600 * 1000)) {
+              updateCooldownTab(ss, parsed.account);
+            }
+          }
+          removeRevalidatedBookingFromProperties(parsed.bookingId);
         } else if (!parsed.isDelivered) {
           // ==========================================
           // STAGE 1: Acknowledgement Email
@@ -1205,18 +1405,33 @@ function processRupayEmails() {
       }
     }
 
-    // Auto-reconcile any pending vouchers whose delivery emails arrived
-    const reconciledItems = reconcilePendingVouchers(ss);
-    if (reconciledItems && reconciledItems.length > 0) hasMutated = true;
+      // Auto-reconcile any pending vouchers whose delivery emails arrived
+      const reconciledItems = reconcilePendingVouchers(ss);
+      if (reconciledItems && reconciledItems.length > 0) hasMutated = true;
 
-    SpreadsheetApp.flush();
-    if (hasMutated) {
-      bumpDataVersion(['VOUCHERS', 'CORE']);
+      if (hasMutated) {
+        SpreadsheetApp.flush();
+        bumpDataVersion(['VOUCHERS', 'CORE']);
+        warmForceRebuild = true;
+      }
     }
+    shouldWarmAfterLock = true;
   } catch(err) {
     console.error("Error in processRupayEmails:", err);
   } finally {
     try { lock.releaseLock(); } catch(e) {}
+  }
+
+  // Warm / slide cache TTL OUTSIDE ScriptLock so background cron never blocks concurrent user writes
+  if (shouldWarmAfterLock) {
+    try {
+      warmAppCacheIfNeeded(warmForceRebuild, {
+        renewTtlIfAged: !warmForceRebuild,
+        forceDriveCheck: false
+      });
+    } catch (warmErr) {
+      console.warn("Cron cache pre-warm warning:", warmErr.message);
+    }
   }
 }
 
@@ -1282,6 +1497,7 @@ function extractBrand(subject, body) {
   if (combined.includes("decathlon")) return "Decathlon";
   if (combined.includes("tattva")) return "TattvaSpa";
   if (combined.includes("swiggy")) return "SwiggyOne";
+  if (combined.includes("itc hotels") || combined.includes("itc limited") || combined.includes("club itc") || /\bitc\b/.test(combined)) return "ITC";
 
   return "Other";
 }
@@ -1289,14 +1505,23 @@ function extractBrand(subject, body) {
 function extractAmount(body, brand) {
   if (brand) {
     const b = String(brand).toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (b === "itc") return 0;
     if (b.includes("swiggy")) return 1;
     if (b.includes("thyrocare")) return 125;
   }
   if (!body) return 500;
-  const m = body.match(/(?:INR|Rs\.?|₹)\s*([0-9][0-9,]*)/i) ||
-            body.match(/(?:Value|Amount|Worth)\s*[:#-]?\s*(?:INR|Rs\.?|₹)?\s*([0-9][0-9,]*)/i);
-  const parsedAmt = m ? parseInt(m[1].replace(/,/g, ""), 10) : 500;
-  return (isNaN(parsedAmt) || parsedAmt <= 0) ? 500 : parsedAmt;
+  const patterns = [
+    /(?:INR|Rs\.?|₹)[ \t]*([0-9][0-9,]*)/gi,
+    /(?:Value|Amount|Worth)[ \t]*[:#-]?[ \t]*(?:INR|Rs\.?|₹)?[ \t]*([0-9][0-9,]*)/gi
+  ];
+  for (const pat of patterns) {
+    let m;
+    while ((m = pat.exec(body)) !== null) {
+      const parsedAmt = parseInt(m[1].replace(/,/g, ""), 10);
+      if (!isNaN(parsedAmt) && parsedAmt >= 50) return parsedAmt;
+    }
+  }
+  return 500;
 }
 
 /**
@@ -1307,7 +1532,7 @@ function findRowInBrandTabs(ss, bookingId, targetBrand, code) {
   const rawBidStr = bookingId !== null && bookingId !== undefined ? String(bookingId).replace(/^'/, '').trim() : '';
   const rawCodeStr = code !== null && code !== undefined ? String(code).replace(/^'/, '').trim() : '';
   const bUpper = (rawBidStr && rawBidStr !== '-' && !rawBidStr.startsWith('#')) ? rawBidStr.toUpperCase() : '';
-  const cUpper = (rawCodeStr && rawCodeStr !== '-' && rawCodeStr.toUpperCase() !== 'PENDING' && rawCodeStr.toUpperCase() !== 'PENDING REVALIDATION' && rawCodeStr.toUpperCase() !== 'REVALIDATED' && !/processing/i.test(rawCodeStr)) ? rawCodeStr.toUpperCase() : '';
+  const cUpper = (!isPlaceholderVoucherCode(rawCodeStr)) ? rawCodeStr.toUpperCase() : '';
   if (!bUpper && !cUpper) return null;
 
   const checkSheet = (sheet) => {
@@ -1317,7 +1542,7 @@ function findRowInBrandTabs(ss, bookingId, targetBrand, code) {
       const rowCode = String(vals[i][1] || '').replace(/^'/, '').trim().toUpperCase();
       const hasRups = bUpper && bUpper.startsWith('RUPS-');
       const bidMatch = hasRups && (rowBid === bUpper || (rowBid.startsWith("RUPS-") && bUpper.includes(rowBid)) || (bUpper.startsWith("RUPS-") && rowBid.includes(bUpper)));
-      const codeMatch = (!hasRups || !rowBid.startsWith('RUPS-')) && cUpper && rowCode === cUpper;
+      const codeMatch = (!hasRups || !rowBid.startsWith('RUPS-')) && cUpper && !isPlaceholderVoucherCode(rowCode) && rowCode === cUpper;
       if (bidMatch || codeMatch) {
         return { sheet: sheet, rowIndex: i + 1, rowData: vals[i] };
       }
@@ -1364,12 +1589,23 @@ function parseStagingRows(rows) {
     }
     let doi = '';
     if (rows[i][4]) {
-      doi = (rows[i][4] instanceof Date) ? Utilities.formatDate(rows[i][4], "GMT+05:30", "dd-MMM-yyyy") : String(rows[i][4]);
+      if (rows[i][4] instanceof Date) {
+        doi = Utilities.formatDate(rows[i][4], "GMT+05:30", "dd-MMM-yyyy");
+      } else {
+        const doiRaw = String(rows[i][4]).replace(/^'/, '').trim();
+        if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(doiRaw)) {
+          const dComp = parseDateComponents(doiRaw);
+          doi = dComp ? Utilities.formatDate(new Date(dComp.year, dComp.month - 1, dComp.day), "GMT+05:30", "dd-MMM-yyyy") : doiRaw;
+        } else {
+          doi = String(rows[i][4]);
+        }
+      }
     }
 
     let rowAmount = Number(rows[i][3]) || 0;
     const targetBrandUpper = String(targetBrand || '').toUpperCase();
-    if (targetBrandUpper.includes("SWIGGY")) rowAmount = 1;
+    if (targetBrandUpper === "ITC") rowAmount = 0;
+    else if (targetBrandUpper.includes("SWIGGY")) rowAmount = 1;
     else if (targetBrandUpper.includes("THYROCARE")) rowAmount = 125;
 
     let cleanCode = String(rows[i][1] || '').replace(/^'/, '').trim();
@@ -1501,6 +1737,9 @@ function recordPendingRevalidation(ss, data) {
  * 2. STAGE 1: RECORD PENDING REDEMPTION DIRECTLY IN "NEW" TAB
  */
 function recordPendingRedemption(ss, data) {
+  if (extractBrand(data.brand, "") === "ITC") {
+    return recordDirectBrandVoucher(ss, data);
+  }
   // Ensure "New" tab exists with standard 12-column schema
   let newSheet = ss.getSheetByName("New");
   if (!newSheet) {
@@ -1585,10 +1824,83 @@ function recordPendingRedemption(ss, data) {
 }
 
 /**
+ * 2B. DIRECT BRAND TAB INGESTION (Bypasses "New" Staging Tab — e.g., ITC Redemption Process)
+ */
+function recordDirectBrandVoucher(ss, data) {
+  const canonicalBrand = extractBrand(data.brand, "");
+  const targetBrand = canonicalBrand !== "Other" ? canonicalBrand : (data.brand || "Unassigned");
+  const cleanBid = String(data.bookingId || "").replace(/^'/, "").trim();
+  const targetBid = cleanBid.toUpperCase();
+
+  // 1. Check Redeemed tab strictly by Booking ID
+  const rSheet = ss.getSheetByName("Redeemed");
+  if (rSheet) {
+    const rRows = rSheet.getDataRange().getValues();
+    for (let i = 1; i < rRows.length; i++) {
+      const rBid = String(rRows[i][1] || "").replace(/^'/, "").trim().toUpperCase();
+      if (rBid && targetBid && (rBid === targetBid || (rBid.startsWith("RUPS-") && targetBid.includes(rBid)) || (targetBid.startsWith("RUPS-") && rBid.includes(targetBid)))) {
+        return false;
+      }
+    }
+  }
+
+  // 2. Check existing Brand Tabs strictly by Booking ID
+  if (findRowInBrandTabs(ss, cleanBid, targetBrand)) {
+    return false;
+  }
+
+  // 3. If a legacy row exists in "New", carry over any card/display metadata and remove it from "New"
+  let inheritedCard = "Unassigned";
+  let inheritedDisplay = true;
+  const newSheet = ss.getSheetByName("New");
+  if (newSheet && newSheet.getLastRow() > 1) {
+    const newRows = newSheet.getDataRange().getValues();
+    for (let i = newRows.length - 1; i >= 1; i--) {
+      const rowBid = String(newRows[i][0] || "").replace(/^'/, "").trim().toUpperCase();
+      if (rowBid && targetBid && (rowBid === targetBid || (rowBid.startsWith("RUPS-") && targetBid.includes(rowBid)) || (targetBid.startsWith("RUPS-") && rowBid.includes(targetBid)))) {
+        if (newRows[i][6] && String(newRows[i][6]).trim() !== "" && String(newRows[i][6]).trim() !== "Unassigned") {
+          inheritedCard = String(newRows[i][6]).trim();
+        }
+        if (newRows[i].length > 9 && (newRows[i][9] === false || String(newRows[i][9]).toUpperCase() === "FALSE")) {
+          inheritedDisplay = false;
+        }
+        newSheet.deleteRow(i + 1);
+      }
+    }
+  }
+
+  const brandSheet = getTargetBrandSheet(ss, targetBrand);
+  const isITC = targetBrand.toUpperCase() === "ITC";
+  const valueCell = isITC ? "" : (data.amount || 500);
+  const rawCleanCode = String(data.code || "").replace(/^'/, "").trim();
+  const codeVal = (!rawCleanCode || isPlaceholderVoucherCode(rawCleanCode)) ? "'Direct Redemption" : `'${rawCleanCode}`;
+
+  appendCleanDataRow(brandSheet, [
+    cleanBid ? `'${cleanBid}` : "",
+    codeVal,
+    data.pin ? `'${String(data.pin).replace(/^'/, "").trim()}` : "",
+    valueCell,
+    data.dateOfIssue || "",
+    data.account || "",
+    inheritedCard,
+    "ACTIVE",
+    formatISTTimestamp(data.receivedDate || new Date()),
+    inheritedDisplay
+  ]);
+  return true;
+}
+
+/**
  * 3. STAGE 2: DIRECT "NEW" TAB FULFILLMENT BY BOOKING ID (IN SAME ROW)
  * Searches strictly inside the "New" tab. Hard Invariant ensures pending vouchers never enter brand tabs.
  */
 function fulfillVoucherCode(ss, data) {
+  const canonicalBrand = extractBrand(data.brand, "");
+  const resolvedBrand = canonicalBrand !== "Other" ? canonicalBrand : (data.brand || "Unassigned");
+  if (resolvedBrand === "ITC") {
+    return recordDirectBrandVoucher(ss, data);
+  }
+
   let newSheet = ss.getSheetByName("New");
   if (!newSheet) {
     newSheet = ss.insertSheet("New");
@@ -1605,9 +1917,10 @@ function fulfillVoucherCode(ss, data) {
     if (rowBid && targetBid && (rowBid === targetBid || (rowBid.startsWith("RUPS-") && targetBid.includes(rowBid)) || (targetBid.startsWith("RUPS-") && rowBid.includes(targetBid)))) {
       const currentCode = String(rows[i][1] || '').trim();
       const currentStatus = String(rows[i][7] || '').trim().toUpperCase();
+      const currentTargetBrand = String(rows[i][10] || '').trim();
 
       // Guard: If already ACTIVE and voucher code is populated, it is permanently immutable!
-      if (currentStatus === "ACTIVE" && currentCode !== "" && currentCode.toUpperCase() !== "PENDING" && currentCode !== "Pending revalidation" && !/processing/i.test(currentCode)) {
+      if (currentStatus === "ACTIVE" && !isPlaceholderVoucherCode(currentCode)) {
         return false; // No-op, do not re-stamp
       }
 
@@ -1620,14 +1933,16 @@ function fulfillVoucherCode(ss, data) {
       newSheet.getRange(i + 1, 8).setValue("ACTIVE");
       newSheet.getRange(i + 1, 9).setValue(formatISTTimestamp(data.receivedDate || new Date()));
       newSheet.getRange(i + 1, 10).setValue(true);
+      if ((!currentTargetBrand || currentTargetBrand === "Other" || currentTargetBrand === "Unassigned") && canonicalBrand && canonicalBrand !== "Other") {
+        newSheet.getRange(i + 1, 11).setValue(canonicalBrand);
+      }
       return true;
     }
   }
 
   // Fallback: If Stage 1 email was missed and delivery email arrived directly,
   // FIRST check if it is already in Redeemed or in any canonical Brand tab!
-  const canonicalBrand = extractBrand(data.brand, "");
-  const targetBrand = canonicalBrand !== "Other" ? canonicalBrand : (data.brand || "Unassigned");
+  const targetBrand = resolvedBrand;
 
   // Check if already in Redeemed tab strictly by Booking ID
   const rSheet = ss.getSheetByName("Redeemed");
@@ -1773,15 +2088,1245 @@ function getOrInitCardsSheet(ss) {
   return sheet;
 }
 
-function getOrInitSharedActivitySheet(ss) {
-  let sheet = ss.getSheetByName("Shared_Activity");
-  if (!sheet) {
-    sheet = ss.insertSheet("Shared_Activity");
-    sheet.appendRow(UNIFIED_SHARED_HEADERS);
-    sheet.getRange(1, 1, 1, UNIFIED_SHARED_HEADERS.length).setFontWeight("bold").setBackground("#D1FAE5");
-    sheet.setFrozenRows(1);
+const CACHE_TTL_SECONDS = 21600;
+const CACHE_CHUNK_LIMIT = 95000;
+const CACHE_KEEPALIVE_KEY = "CACHE_KEEPALIVE_META";
+const CACHE_KEEPALIVE_RENEW_AFTER_MS = 5400000; // 90 minutes (guarantees 4h cron + jitter always renews < 6h TTL)
+const SKIPPED_SYNC_SHEETS = new Set([
+  "Deleted_Tombstones",
+  "Blocked Cards",
+  "Cards",
+  "RuPayIncomeBackup"
+]);
+const CORE_SHEET_NAMES = new Set(["\u23F1 Cooldowns", "Cooldowns", "Active Cards"]);
+const BANK_SHEET_NAMES = new Set(["Bank Accounts"]);
+const INCOME_SHEET_NAMES = new Set(["RuPay Income", "RuPay Charges"]);
+const VOUCHER_SYS_SHEET_NAMES = new Set(["\u26A1 Unassigned", "Unassigned", "Redeemed", "New"]);
+
+/**
+ * Classifies a spreadsheet tab into its logical data partition.
+ */
+function classifySheetPartition(name) {
+  if (!name || SKIPPED_SYNC_SHEETS.has(name)) return "SKIP";
+  if (CORE_SHEET_NAMES.has(name)) return "CORE";
+  if (BANK_SHEET_NAMES.has(name)) return "BANKS";
+  if (INCOME_SHEET_NAMES.has(name)) return "INCOME";
+  if (VOUCHER_SYS_SHEET_NAMES.has(name)) return "VOUCHERS_SYS";
+  if (SYSTEM_SHEET_NAMES.has(name) || name === "Cards") return "SKIP";
+  return "VOUCHERS_BRAND";
+}
+
+function utf8ByteLen(str) {
+  return Utilities.newBlob(String(str || "")).getBytes().length;
+}
+
+/**
+ * Persists an array into CacheService using <95KB UTF-8 chunks + a META key with version tag.
+ */
+function putChunkedCacheList(cache, prefix, items, verTag, maxStaleKeys, extraMeta) {
+  const chunks = [];
+  let current = [];
+  for (let i = 0; i < items.length; i++) {
+    current.push(items[i]);
+    if (current.length >= 100 || (current.length % 10 === 0 && utf8ByteLen(JSON.stringify(current)) > 80000)) {
+      chunks.push(current);
+      current = [];
+    }
   }
-  return sheet;
+  if (current.length > 0 || chunks.length === 0) {
+    chunks.push(current);
+  }
+
+  let chunksOk = true;
+  let storedCount = 0;
+  try {
+    for (let c = 0; c < chunks.length; c++) {
+      const slice = chunks[c];
+      const chunkJson = JSON.stringify(slice);
+      if (utf8ByteLen(chunkJson) < CACHE_CHUNK_LIMIT) {
+        storedCount++;
+        cache.put(prefix + "_" + storedCount, chunkJson, CACHE_TTL_SECONDS);
+      } else if (slice.length > 1) {
+        const mid = Math.ceil(slice.length / 2);
+        const halfA = JSON.stringify(slice.slice(0, mid));
+        const halfB = JSON.stringify(slice.slice(mid));
+        if (utf8ByteLen(halfA) < CACHE_CHUNK_LIMIT && utf8ByteLen(halfB) < CACHE_CHUNK_LIMIT) {
+          storedCount++;
+          cache.put(prefix + "_" + storedCount, halfA, CACHE_TTL_SECONDS);
+          storedCount++;
+          cache.put(prefix + "_" + storedCount, halfB, CACHE_TTL_SECONDS);
+        } else {
+          chunksOk = false;
+        }
+      } else {
+        chunksOk = false;
+      }
+    }
+
+    if (storedCount < maxStaleKeys) {
+      const staleKeys = [];
+      for (let k = storedCount + 1; k <= maxStaleKeys; k++) staleKeys.push(prefix + "_" + k);
+      if (staleKeys.length) cache.removeAll(staleKeys);
+    }
+
+    if (chunksOk) {
+      const meta = Object.assign({
+        v: verTag,
+        numChunks: storedCount,
+        total: items.length
+      }, extraMeta || {});
+      const metaJson = JSON.stringify(meta);
+      if (utf8ByteLen(metaJson) < CACHE_CHUNK_LIMIT) {
+        cache.put(prefix + "_META", metaJson, CACHE_TTL_SECONDS);
+        return true;
+      }
+    }
+  } catch (chunkErr) {
+    console.warn("putChunkedCacheList warning for " + prefix + ":", chunkErr.message);
+  }
+  try { cache.remove(prefix + "_META"); } catch (_) {}
+  return false;
+}
+
+/**
+ * Reads a version-fenced chunked list from CacheService; returns null if any chunk is missing or stale.
+ */
+function readChunkedCacheRaw(cache, prefix, metaStr, expectedVer) {
+  if (!metaStr) return null;
+  const meta = JSON.parse(metaStr);
+  if (!meta || meta.v === undefined || String(meta.v) !== String(expectedVer)) return null;
+  const numChunks = Number(meta.numChunks || 0);
+  if (numChunks <= 0) {
+    return { meta: meta, rawChunks: [], total: 0 };
+  }
+  const keys = [];
+  for (let c = 1; c <= numChunks; c++) keys.push(prefix + "_" + c);
+  const chunkMap = cache.getAll(keys);
+  const rawChunks = [];
+  for (let c = 1; c <= numChunks; c++) {
+    const s = chunkMap[prefix + "_" + c];
+    if (!s) return null;
+    rawChunks.push(s);
+  }
+  return { meta: meta, rawChunks: rawChunks };
+}
+
+/**
+ * Splices cached JSON chunk array strings ("[{...},{...}]") cleanly without re-parsing elements.
+ */
+function spliceJsonArrayChunks(rawChunks) {
+  const parts = [];
+  for (let i = 0; i < rawChunks.length; i++) {
+    const s = rawChunks[i];
+    if (s && s.length > 2 && s[0] === "[" && s[s.length - 1] === "]") {
+      parts.push(s.slice(1, -1));
+    }
+  }
+  return "[" + parts.join(",") + "]";
+}
+
+/**
+ * Fetches filtered sheets via Google Sheets API v4 (Advanced Service) in 1 metadata + 1 batchGet RPC.
+ */
+function fetchSheetsRowsViaV4(sheetPredicate) {
+  const meta = Sheets.Spreadsheets.get(SPREADSHEET_ID, {
+    fields: "sheets.properties(title,gridProperties.rowCount)"
+  });
+  const titles = (meta && meta.sheets ? meta.sheets : [])
+    .map(s => s && s.properties ? s.properties.title : "")
+    .filter(title => title && sheetPredicate(title));
+  if (titles.length === 0) return { sheetUrl: "https://docs.google.com/spreadsheets/d/" + SPREADSHEET_ID + "/edit", items: [], source: "sheets_v4" };
+
+  const ranges = titles.map(t => "'" + String(t).replace(/'/g, "''") + "'");
+  const resp = Sheets.Spreadsheets.Values.batchGet(SPREADSHEET_ID, {
+    ranges: ranges,
+    majorDimension: "ROWS",
+    valueRenderOption: "UNFORMATTED_VALUE",
+    dateTimeRenderOption: "FORMATTED_STRING"
+  });
+  const valueRanges = (resp && resp.valueRanges) ? resp.valueRanges : [];
+  const items = [];
+  for (let i = 0; i < titles.length; i++) {
+    const vr = valueRanges[i] || {};
+    items.push({ name: titles[i], rows: vr.values || [] });
+  }
+  return {
+    sheetUrl: "https://docs.google.com/spreadsheets/d/" + SPREADSHEET_ID + "/edit",
+    items: items,
+    source: "sheets_v4"
+  };
+}
+
+/**
+ * Fetches filtered sheets using Sheets API v4 first, with automatic SpreadsheetApp fallback.
+ */
+function fetchSheetsRowsWithFallback(sheetPredicate, ssOpt, forceFallback) {
+  if (!forceFallback && typeof Sheets !== "undefined" && Sheets && Sheets.Spreadsheets) {
+    try {
+      return fetchSheetsRowsViaV4(sheetPredicate);
+    } catch (v4Err) {
+      console.warn("Sheets API v4 fallback to SpreadsheetApp:", v4Err.message);
+    }
+  }
+  const ss = ssOpt || getSpreadsheet();
+  const sheets = ss.getSheets();
+  const items = [];
+  for (let i = 0; i < sheets.length; i++) {
+    const name = sheets[i].getName();
+    if (!sheetPredicate(name)) continue;
+    items.push({ name: name, rows: sheets[i].getDataRange().getValues() });
+  }
+  return {
+    sheetUrl: ss.getUrl(),
+    items: items,
+    source: "spreadsheet_app"
+  };
+}
+
+/**
+ * Formats cell dates/strings deterministically regardless of SpreadsheetApp vs Sheets v4 origin.
+ */
+function normalizeSheetExpiry(rawVal) {
+  if (rawVal instanceof Date) {
+    return Utilities.formatDate(rawVal, "GMT+05:30", "MM/yy");
+  }
+  const s = String(rawVal === undefined || rawVal === null ? "" : rawVal).replace(/^'/, "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s) || /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s)) {
+    const comp = parseDateComponents(s);
+    if (comp) {
+      return Utilities.formatString("%02d/%02d", comp.month, comp.year % 100);
+    }
+  }
+  return s;
+}
+
+function normalizeLegacyDateOfIssue(rawVal) {
+  if (!rawVal) return "";
+  if (rawVal instanceof Date) return String(rawVal);
+  const s = String(rawVal).replace(/^'/, "").trim();
+  if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(s) || /^\d{1,2}-[A-Za-z]{3}-\d{4}$/.test(s)) {
+    const comp = parseDateComponents(s);
+    if (comp) {
+      return String(new Date(comp.year, comp.month - 1, comp.day));
+    }
+  }
+  return String(rawVal);
+}
+
+function normalizeSheetDateDDMMYY(rawVal) {
+  if (rawVal instanceof Date) {
+    return {
+      dateStr: Utilities.formatDate(rawVal, "GMT+05:30", "dd/MM/yy"),
+      year: Number(Utilities.formatDate(rawVal, "GMT+05:30", "yyyy"))
+    };
+  }
+  const dateStr = String(rawVal === undefined || rawVal === null ? "" : rawVal).replace(/^'/, "").trim();
+  const comp = parseDateComponents(dateStr);
+  if (comp) {
+    return {
+      dateStr: Utilities.formatString("%02d/%02d/%02d", comp.day, comp.month, comp.year % 100),
+      year: comp.year
+    };
+  }
+  return { dateStr: dateStr, year: new Date().getFullYear() };
+}
+
+/**
+ * Parses "Bank Accounts" sheet rows into key-value account objects.
+ */
+function parseBankAccountsRows(rows) {
+  if (!Array.isArray(rows) || rows.length <= 1) return [];
+  const headers = rows[0];
+  const accounts = [];
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    const acc = {};
+    for (let j = 0; j < headers.length; j++) {
+      acc[headers[j]] = (j < row.length && row[j] !== undefined && row[j] !== null) ? row[j] : "";
+    }
+    accounts.push(acc);
+  }
+  return accounts;
+}
+
+function finalizeIncomeSummary(incomeObj) {
+  incomeObj.ledger.sort(function(a, b) {
+    const diff = parseDateToTimestamp(b.date) - parseDateToTimestamp(a.date);
+    if (diff !== 0) return diff;
+    return (b.sheetRowIndex || 0) - (a.sheetRowIndex || 0);
+  });
+  incomeObj.allTime.net = incomeObj.allTime.gross - incomeObj.allTime.charges;
+  for (const y in incomeObj.byYear) {
+    incomeObj.byYear[y].net = incomeObj.byYear[y].gross - incomeObj.byYear[y].charges;
+  }
+  return incomeObj;
+}
+
+/**
+ * Parses fetched { name, rows } items into domain slices consistently for both full & partitioned loads.
+ */
+function parseSheetsIntoResult(sheetItems, sheetUrl) {
+  const result = {
+    sheetUrl: sheetUrl || ("https://docs.google.com/spreadsheets/d/" + SPREADSHEET_ID + "/edit"),
+    unassigned: [],
+    cooldowns: [],
+    vouchers: [],
+    redeemed: [],
+    cards: [],
+    staging: [],
+    bankAccounts: [],
+    income: {
+      allTime: { gross: 0, charges: 0, net: 0, count: 0 },
+      byYear: {},
+      ledger: []
+    },
+    systemStatus: {}
+  };
+
+  for (let idx = 0; idx < sheetItems.length; idx++) {
+    const name = sheetItems[idx].name;
+    const rows = sheetItems[idx].rows;
+    if (!rows || rows.length <= 1) continue;
+
+    if (name === "\u26A1 Unassigned" || name === "Unassigned") {
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r[0] && !r[1]) continue;
+        const isDisp = r.length > 9 ? (r[9] !== false && String(r[9]).toUpperCase() !== "FALSE") : true;
+        let uCode = String(r[1] || "").replace(/^'/, "").trim();
+        if (uCode.toUpperCase() === "PENDING") uCode = "Pending";
+        const uEntry = {
+          brand: "Unassigned",
+          bookingId: String(r[0] || "").replace(/^'/, ""),
+          code: uCode,
+          pin: r[2] && String(r[2]).trim() !== "" && String(r[2]).trim() !== "null" ? String(r[2]).trim() : null,
+          amount: Number(r[3]) || 0,
+          dateOfIssue: normalizeLegacyDateOfIssue(r[4]),
+          account: r[5] ? String(r[5]) : "",
+          card: r[6] ? String(r[6]) : "",
+          status: r[7] ? String(r[7]) : "PENDING",
+          timestampIST: r[8] ? String(r[8]) : null,
+          displayInUI: isDisp
+        };
+        result.unassigned.push(uEntry);
+        result.vouchers.push(uEntry);
+      }
+    } else if (name === "\u23F1 Cooldowns" || name === "Cooldowns") {
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r[0] || String(r[0]).trim() === "") continue;
+        result.cooldowns.push({
+          account: String(r[0] || ""),
+          lastRedeemed: r[1] ? String(r[1]) : "",
+          status: r[2] ? String(r[2]) : "READY",
+          lastUpdated: r[3] ? String(r[3]) : ""
+        });
+      }
+    } else if (name === "Active Cards") {
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r[4] || String(r[4]).trim() === "") continue;
+        result.cards.push({
+          bank: String(r[0] || "").trim(),
+          type: String(r[1] || "Debit").trim(),
+          name: String(r[2] || "").trim(),
+          linkedAccount: String(r[3] || "NA").replace(/^'/, "").trim(),
+          cardNumber: String(r[4] || "").replace(/['\s]/g, "").trim(),
+          expiry: normalizeSheetExpiry(r[5]),
+          cvv: String(r[6] || "").replace(/^'/, "").trim().padStart(3, "0"),
+          status: String(r[7] || "ACTIVE").trim().toUpperCase(),
+          notes: String(r[8] || "").trim(),
+          benefits: {
+            Spa_Lakme: String(r[9] || "Not Applicable"),
+            Health_Thyrocare: String(r[10] || "Not Applicable"),
+            Amazon_Prime: String(r[11] || "Not Applicable"),
+            Cult_Live_90D: String(r[12] || "Not Applicable"),
+            Cult_Elite_1M: String(r[13] || "Not Applicable"),
+            Uber: String(r[14] || "Not Applicable"),
+            Myntra: String(r[15] || "Not Applicable"),
+            Decathlon: String(r[16] || "Not Applicable"),
+            Reliance_Digital: String(r[17] || "Not Applicable"),
+            BigBasket: String(r[18] || "Not Applicable"),
+            Apollo_Pharmacy: String(r[19] || "Not Applicable"),
+            Kalyan_Jewellers: String(r[20] || "Not Applicable"),
+            TaxSpanner: String(r[21] || "Not Applicable")
+          },
+          lastUpdated: String(r[22] || "")
+        });
+      }
+    } else if (name === "Bank Accounts") {
+      result.bankAccounts = parseBankAccountsRows(rows);
+    } else if (name === "Redeemed") {
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if ((!r[1] || String(r[1]).trim() === "") && (!r[2] || String(r[2]).trim() === "")) continue;
+        const isDisp = r.length > 12 ? (r[12] !== false && String(r[12]).toUpperCase() !== "FALSE") : true;
+        let rAmount = Number(r[4]) || 0;
+        const rBrandUpper = String(r[0] || "").toUpperCase();
+        if (rBrandUpper === "ITC") rAmount = 0;
+        else if (rBrandUpper.includes("SWIGGY")) rAmount = 1;
+        else if (rBrandUpper.includes("THYROCARE")) rAmount = 125;
+
+        result.redeemed.push({
+          brand: String(r[0] || ""),
+          bookingId: String(r[1] || "").replace(/^'/, ""),
+          code: String(r[2] || "").replace(/^'/, ""),
+          pin: r[3] && String(r[3]).trim() !== "" && String(r[3]).trim() !== "null" ? String(r[3]).trim() : null,
+          amount: rAmount,
+          dateOfIssue: normalizeLegacyDateOfIssue(r[5]),
+          account: r[6] ? String(r[6]) : "",
+          card: r[7] ? String(r[7]) : "",
+          status: "REDEEMED",
+          redeemedTimestampIST: r[9] ? String(r[9]) : "",
+          originalTab: String(r[10] || r[0] || ""),
+          displayInUI: isDisp
+        });
+      }
+    } else if (name === "New") {
+      result.staging = parseStagingRows(rows);
+    } else if (name === "RuPay Income") {
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        const title = String(r[0] || "").trim();
+        if (!title || title.toUpperCase() === "TOTAL") continue;
+        const normDate = normalizeSheetDateDDMMYY(r[1]);
+        const priceVal = Number(r[2]);
+        if (isNaN(priceVal) || priceVal === 0) continue;
+        const parsedInc = parseRuPayIncomeRow(r);
+        result.income.ledger.push({
+          id: "inc-" + i,
+          sheetRowIndex: i,
+          title: title,
+          date: normDate.dateStr,
+          price: Math.abs(priceVal),
+          buyer: parsedInc.buyer,
+          rupayAccountNumber: parsedInc.rupayAccountNumber,
+          rupayAccountEmail: parsedInc.rupayAccountEmail,
+          card: parsedInc.card,
+          comments: parsedInc.buyer,
+          account: parsedInc.account,
+          year: normDate.year,
+          type: "income"
+        });
+        result.income.allTime.gross += Math.abs(priceVal);
+        result.income.allTime.count++;
+        const yrKey = String(normDate.year);
+        if (!result.income.byYear[yrKey]) {
+          result.income.byYear[yrKey] = { gross: 0, charges: 0, net: 0, count: 0 };
+        }
+        result.income.byYear[yrKey].gross += Math.abs(priceVal);
+        result.income.byYear[yrKey].count++;
+      }
+    } else if (name === "RuPay Charges") {
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        const title = String(r[0] || "").trim();
+        if (!title || title.toUpperCase() === "TOTAL") continue;
+        const normDate = normalizeSheetDateDDMMYY(r[1]);
+        const priceVal = Number(r[2]);
+        if (isNaN(priceVal) || priceVal === 0) continue;
+        const comments = String(r[3] || "").trim();
+        let account = String(r[4] || "").trim();
+        if (!account && comments) {
+          const parsed = parseIncomeSale(comments);
+          if (parsed) account = parsed.card || parsed.account || "";
+        }
+        const chargeVal = -Math.abs(priceVal);
+        result.income.ledger.push({
+          id: "chg-" + i,
+          sheetRowIndex: i,
+          title: title,
+          date: normDate.dateStr,
+          price: chargeVal,
+          comments: comments,
+          account: account,
+          year: normDate.year,
+          type: "charge"
+        });
+        result.income.allTime.charges += Math.abs(chargeVal);
+        result.income.allTime.count++;
+        const yrKey = String(normDate.year);
+        if (!result.income.byYear[yrKey]) {
+          result.income.byYear[yrKey] = { gross: 0, charges: 0, net: 0, count: 0 };
+        }
+        result.income.byYear[yrKey].charges += Math.abs(chargeVal);
+        result.income.byYear[yrKey].count++;
+      }
+    } else if (!SYSTEM_SHEET_NAMES.has(name) && name !== "Cards") {
+      const brandNameUpper = String(name || "").toUpperCase();
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        if ((!r[0] || String(r[0]).trim() === "") && (!r[1] || String(r[1]).trim() === "")) continue;
+        const isDisp = r.length > 9 ? (r[9] !== false && String(r[9]).toUpperCase() !== "FALSE") : true;
+        let voucherAmount = Number(r[3]) || 0;
+        if (brandNameUpper === "ITC") voucherAmount = 0;
+        else if (brandNameUpper.includes("SWIGGY")) voucherAmount = 1;
+        else if (brandNameUpper.includes("THYROCARE")) voucherAmount = 125;
+
+        let vCode = String(r[1] || r[0] || "").replace(/^'/, "").trim();
+        if (brandNameUpper === "ITC" && !String(r[1] || "").replace(/^'/, "").trim()) {
+          vCode = "Direct Redemption";
+        }
+        if (vCode.toUpperCase() === "PENDING") vCode = "Pending";
+
+        result.vouchers.push({
+          brand: name,
+          bookingId: String(r[0] || "").replace(/^'/, ""),
+          code: vCode,
+          pin: r[2] && String(r[2]).trim() !== "" && String(r[2]).trim() !== "null" ? String(r[2]).trim() : null,
+          amount: voucherAmount,
+          dateOfIssue: normalizeLegacyDateOfIssue(r[4]),
+          account: r[5] ? String(r[5]) : "",
+          card: r[6] ? String(r[6]) : "",
+          status: r[7] ? String(r[7]) : "ACTIVE",
+          timestampIST: r[8] ? String(r[8]) : null,
+          displayInUI: isDisp
+        });
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * Ensures critical system sheets exist cleanly under ScriptLock if absent.
+ * Returns true if any sheet was newly created.
+ */
+function ensureSystemTabsExistLocked() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return false;
+  let createdAny = false;
+  try {
+    const ss = getSpreadsheet();
+    const names = new Set(ss.getSheets().map(s => s.getName()));
+    if (!names.has("\u23F1 Cooldowns") && !names.has("Cooldowns")) {
+      getOrInitCooldownsSheet(ss);
+      createdAny = true;
+    }
+    if (!names.has("Bank Accounts")) {
+      setupBankAccountsTab(ss);
+      createdAny = true;
+    }
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
+  }
+  return createdAny;
+}
+
+/**
+ * Stores rebuilt partition caches safely (version-fenced against concurrent writes + UTF-8 limit safe).
+ */
+function parseKeepaliveMeta(rawStr) {
+  const out = { ts: null, p: {} };
+  if (!rawStr) return out;
+  try {
+    const parsed = JSON.parse(rawStr);
+    if (parsed && typeof parsed === "object") {
+      if (parsed.p && typeof parsed.p === "object") {
+        ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+          const v = Number(parsed.p[k]);
+          if (Number.isFinite(v) && v > 0) out.p[k] = v;
+        });
+      }
+      const tsNum = Number(parsed.ts);
+      if (Number.isFinite(tsNum) && tsNum > 0) {
+        out.ts = tsNum;
+        if (Object.keys(out.p).length === 0) {
+          // Migrate legacy single-timestamp keepalive meta uniformly across partitions
+          ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+            out.p[k] = tsNum;
+          });
+        }
+      }
+    }
+  } catch (_) {}
+  return out;
+}
+
+function serializeKeepaliveMeta(pMap) {
+  const cleanP = {};
+  let minTs = Infinity;
+  ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+    const v = Number(pMap && pMap[k]);
+    if (Number.isFinite(v) && v > 0) {
+      cleanP[k] = v;
+      if (v < minTs) minTs = v;
+    }
+  });
+  return JSON.stringify({
+    ts: Number.isFinite(minTs) ? minTs : Date.now(),
+    p: cleanP
+  });
+}
+
+function touchKeepaliveMeta(cache, touchedPartitions, existingRawStr) {
+  try {
+    const keys = Object.keys(touchedPartitions || {}).filter(k => !!touchedPartitions[k]);
+    if (!keys.length) return;
+    const allFive = ["core", "banks", "stagingRedeemed", "vouchers", "income"];
+    const base = (keys.length === allFive.length)
+      ? { p: {} }
+      : parseKeepaliveMeta(existingRawStr !== undefined ? existingRawStr : cache.get(CACHE_KEEPALIVE_KEY));
+    const now = Date.now();
+    keys.forEach(k => {
+      const ts = Number(touchedPartitions[k]);
+      base.p[k] = (Number.isFinite(ts) && ts > 1000000000000) ? ts : now;
+    });
+    cache.put(CACHE_KEEPALIVE_KEY, serializeKeepaliveMeta(base.p), CACHE_TTL_SECONDS);
+  } catch (_) {}
+}
+
+/**
+ * Stores requested CacheService partitions atomically under version fences.
+ */
+function storePartitionCaches(cache, versionInfo, flags, result) {
+  const written = {};
+  try {
+    // Re-read version fence immediately prior to write so an unlocked reader never overwrites a concurrent doPost write
+    const latestVer = readPartitionVersionsFast();
+    const now = Date.now();
+    if (flags.saveCore && latestVer.verCore === versionInfo.verCore) {
+      const partCore = JSON.stringify({
+        v: versionInfo.verCore,
+        sheetUrl: result.sheetUrl,
+        cooldowns: result.cooldowns,
+        cards: result.cards,
+        systemStatus: result.systemStatus
+      });
+      if (utf8ByteLen(partCore) < CACHE_CHUNK_LIMIT) {
+        cache.put("CACHE_CORE", partCore, CACHE_TTL_SECONDS);
+        written.core = now;
+      } else {
+        cache.remove("CACHE_CORE");
+      }
+    }
+    if (flags.saveBanks && latestVer.verBanks === versionInfo.verBanks) {
+      const partBanks = JSON.stringify({
+        v: versionInfo.verBanks,
+        accounts: result.bankAccounts || []
+      });
+      if (utf8ByteLen(partBanks) < CACHE_CHUNK_LIMIT) {
+        cache.put("CACHE_BANKS", partBanks, CACHE_TTL_SECONDS);
+        written.banks = now;
+      } else {
+        cache.remove("CACHE_BANKS");
+      }
+    }
+    if (flags.saveStagingRedeemed && latestVer.verVouchers === versionInfo.verVouchers) {
+      const stagingRedeemed = JSON.stringify({
+        v: versionInfo.verVouchers,
+        staging: result.staging,
+        redeemed: result.redeemed,
+        unassigned: result.unassigned || []
+      });
+      if (utf8ByteLen(stagingRedeemed) < CACHE_CHUNK_LIMIT) {
+        cache.put("CACHE_STAGING_REDEEMED", stagingRedeemed, CACHE_TTL_SECONDS);
+        written.stagingRedeemed = now;
+      } else {
+        cache.remove("CACHE_STAGING_REDEEMED");
+      }
+    }
+    if (flags.saveVouchers && latestVer.verVouchers === versionInfo.verVouchers) {
+      const ok = putChunkedCacheList(cache, "CACHE_VOUCHERS", result.vouchers, versionInfo.verVouchers, 50, {
+        version: versionInfo.version
+      });
+      if (ok) written.vouchers = now;
+      else cache.remove("CACHE_VOUCHERS_META");
+    }
+    if (flags.saveIncome && latestVer.verIncome === versionInfo.verIncome) {
+      // Cache compact income summary + chunked ledger so ledger growth never overflows 95KB
+      const incOk = putChunkedCacheList(cache, "CACHE_INCOME", result.income.ledger || [], versionInfo.verIncome, 30, {
+        allTime: result.income.allTime,
+        byYear: result.income.byYear
+      });
+      if (incOk) written.income = now;
+      else cache.remove("CACHE_INCOME_META");
+    }
+    if (Object.keys(written).length > 0) {
+      touchKeepaliveMeta(cache, written);
+    }
+  } catch (cErr) {
+    console.warn("CacheService store warning:", cErr.message);
+  }
+  return written;
+}
+
+/**
+ * Slides the 6-hour CacheService TTL independently on aged hot partitions (~50-150ms, zero sheet reads)
+ * so partial rebuilds never mask older sibling partitions and 4h crons never hit Hour-6 expiry.
+ */
+function renewHotCacheTtlIfValid(cache, versionInfo, initialMap, forceRenew, allowedParts) {
+  const allow = allowedParts || { core: true, banks: true, stagingRedeemed: true, vouchers: true, income: true };
+  const kaMeta = parseKeepaliveMeta(initialMap && initialMap[CACHE_KEEPALIVE_KEY]);
+  const now = Date.now();
+
+  const ageOf = function(partKey) {
+    const ts = kaMeta.p[partKey];
+    return (Number.isFinite(ts) && ts > 0) ? Math.max(0, now - ts) : (CACHE_KEEPALIVE_RENEW_AFTER_MS + 1);
+  };
+  const needsRenew = function(partKey) {
+    if (!allow[partKey]) return false;
+    return !!forceRenew || ageOf(partKey) >= CACHE_KEEPALIVE_RENEW_AFTER_MS;
+  };
+
+  let oldestAllowedAgeMs = 0;
+  ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+    if (allow[k]) {
+      const a = ageOf(k);
+      if (a > oldestAllowedAgeMs) oldestAllowedAgeMs = a;
+    }
+  });
+
+  const doCore = needsRenew("core");
+  const doBanks = needsRenew("banks");
+  const doSR = needsRenew("stagingRedeemed");
+  const doVouchers = needsRenew("vouchers");
+  const doIncome = needsRenew("income");
+
+  if (!doCore && !doBanks && !doSR && !doVouchers && !doIncome) {
+    return { renewed: false, reason: "already_fresh", ageSec: Math.round(oldestAllowedAgeMs / 1000) };
+  }
+
+  let vMeta = null, iMeta = null, vNum = 0, iNum = 0;
+  let missingVouchers = false, missingIncome = false;
+  if (doVouchers) {
+    try {
+      if (!initialMap.CACHE_VOUCHERS_META) throw new Error("meta_missing");
+      vMeta = JSON.parse(initialMap.CACHE_VOUCHERS_META);
+      vNum = Number(vMeta.numChunks || 0);
+    } catch (_) {
+      doVouchers = false;
+      missingVouchers = true;
+    }
+  }
+  if (doIncome) {
+    try {
+      if (!initialMap.CACHE_INCOME_META) throw new Error("meta_missing");
+      iMeta = JSON.parse(initialMap.CACHE_INCOME_META);
+      iNum = Number(iMeta.numChunks || 0);
+    } catch (_) {
+      doIncome = false;
+      missingIncome = true;
+    }
+  }
+
+  const chunkKeys = [];
+  if (doVouchers) {
+    for (let c = 1; c <= vNum; c++) chunkKeys.push("CACHE_VOUCHERS_" + c);
+  }
+  if (doIncome) {
+    for (let c = 1; c <= iNum; c++) chunkKeys.push("CACHE_INCOME_" + c);
+  }
+
+  const chunkMap = chunkKeys.length ? cache.getAll(chunkKeys) : {};
+  if (doVouchers) {
+    for (let c = 1; c <= vNum; c++) {
+      if (!chunkMap["CACHE_VOUCHERS_" + c]) {
+        doVouchers = false;
+        missingVouchers = true;
+        break;
+      }
+    }
+  }
+  if (doIncome) {
+    for (let c = 1; c <= iNum; c++) {
+      if (!chunkMap["CACHE_INCOME_" + c]) {
+        doIncome = false;
+        missingIncome = true;
+        break;
+      }
+    }
+  }
+
+  // Re-verify version counters right before writing so we never extend stale cache past a concurrent write
+  const latest = readPartitionVersionsFast();
+  const touched = {};
+  let keysCount = 0;
+  const smallBatch = {};
+  if (doCore && latest.verCore === versionInfo.verCore && initialMap.CACHE_CORE) {
+    smallBatch.CACHE_CORE = initialMap.CACHE_CORE;
+    touched.core = Date.now();
+  }
+  if (doBanks && latest.verBanks === versionInfo.verBanks && initialMap.CACHE_BANKS) {
+    smallBatch.CACHE_BANKS = initialMap.CACHE_BANKS;
+    touched.banks = Date.now();
+  }
+  if (doSR && latest.verVouchers === versionInfo.verVouchers && initialMap.CACHE_STAGING_REDEEMED) {
+    smallBatch.CACHE_STAGING_REDEEMED = initialMap.CACHE_STAGING_REDEEMED;
+    touched.stagingRedeemed = Date.now();
+  }
+  if (Object.keys(smallBatch).length > 0) {
+    cache.putAll(smallBatch, CACHE_TTL_SECONDS);
+    keysCount += Object.keys(smallBatch).length;
+  }
+
+  if (doVouchers && latest.verVouchers === versionInfo.verVouchers) {
+    const vBatch = { CACHE_VOUCHERS_META: initialMap.CACHE_VOUCHERS_META };
+    for (let c = 1; c <= vNum; c++) {
+      const k = "CACHE_VOUCHERS_" + c;
+      vBatch[k] = chunkMap[k];
+    }
+    cache.putAll(vBatch, CACHE_TTL_SECONDS);
+    keysCount += Object.keys(vBatch).length;
+    touched.vouchers = Date.now();
+  }
+
+  if (doIncome && latest.verIncome === versionInfo.verIncome) {
+    const iBatch = { CACHE_INCOME_META: initialMap.CACHE_INCOME_META };
+    for (let c = 1; c <= iNum; c++) {
+      const k = "CACHE_INCOME_" + c;
+      iBatch[k] = chunkMap[k];
+    }
+    cache.putAll(iBatch, CACHE_TTL_SECONDS);
+    keysCount += Object.keys(iBatch).length;
+    touched.income = Date.now();
+  }
+
+  if (Object.keys(touched).length === 0) {
+    return {
+      renewed: false,
+      reason: (missingVouchers || missingIncome) ? "chunk_missing" : "version_changed_concurrently",
+      missingVouchers: missingVouchers,
+      missingIncome: missingIncome
+    };
+  }
+
+  touchKeepaliveMeta(cache, touched, initialMap[CACHE_KEEPALIVE_KEY]);
+  return {
+    renewed: true,
+    keysCount: keysCount + 1,
+    renewedParts: touched,
+    missingVouchers: missingVouchers,
+    missingIncome: missingIncome,
+    prevAgeSec: Math.round(oldestAllowedAgeMs / 1000)
+  };
+}
+
+/**
+ * Warms missing or stale CacheService partitions cleanly in the background (crons & keepalive),
+ * and slides aged hot partitions independently before their 6-hour TTL expires.
+ */
+function warmAppCacheIfNeeded(forceRebuild, options) {
+  const t0 = Date.now();
+  const opts = options || {};
+  const cache = CacheService.getScriptCache();
+  const initialKeys = ["CACHE_CORE", "CACHE_BANKS", "CACHE_VOUCHERS_META", "CACHE_STAGING_REDEEMED", "CACHE_INCOME_META", CACHE_KEEPALIVE_KEY];
+
+  const evaluatePartitions = function(vInfo, mapObj, isForce) {
+    let nCore = true, nBanks = true, nSR = true, nVouchers = true, nIncome = true;
+    if (!isForce && mapObj) {
+      try { if (mapObj.CACHE_CORE && String(JSON.parse(mapObj.CACHE_CORE).v) === String(vInfo.verCore)) nCore = false; } catch (_) {}
+      try { if (mapObj.CACHE_BANKS && String(JSON.parse(mapObj.CACHE_BANKS).v) === String(vInfo.verBanks)) nBanks = false; } catch (_) {}
+      try { if (mapObj.CACHE_STAGING_REDEEMED && String(JSON.parse(mapObj.CACHE_STAGING_REDEEMED).v) === String(vInfo.verVouchers)) nSR = false; } catch (_) {}
+      try { if (readChunkedCacheRaw(cache, "CACHE_VOUCHERS", mapObj.CACHE_VOUCHERS_META, vInfo.verVouchers)) nVouchers = false; } catch (_) {}
+      try { if (readChunkedCacheRaw(cache, "CACHE_INCOME", mapObj.CACHE_INCOME_META, vInfo.verIncome)) nIncome = false; } catch (_) {}
+    }
+    return { core: nCore, banks: nBanks, sr: nSR, vouchers: nVouchers || nSR, income: nIncome, rawSR: nSR, rawVouchers: nVouchers };
+  };
+
+  let versionInfo = getDataVersionInfo(null, !!(forceRebuild || opts.forceDriveCheck), !!opts.hasLock);
+  let map = forceRebuild ? {} : cache.getAll(initialKeys);
+  let needs = evaluatePartitions(versionInfo, map, !!forceRebuild);
+
+  const recordTelemetry = function(statusStr) {
+    try {
+      PropertiesService.getScriptProperties().setProperties({
+        "LAST_CACHE_WARM_TIME": formatISTTimestamp(new Date()),
+        "LAST_CACHE_WARM_STATUS": String(statusStr),
+        "LAST_CACHE_WARM_MS": String(Date.now() - t0)
+      });
+    } catch (_) {}
+  };
+
+  let renewRes = null;
+  if (!forceRebuild && (opts.renewTtlIfAged || opts.forceRenewTtl)) {
+    const allowed = {
+      core: !needs.core,
+      banks: !needs.banks,
+      stagingRedeemed: !needs.rawSR,
+      vouchers: !needs.rawVouchers,
+      income: !needs.income
+    };
+    if (allowed.core || allowed.banks || allowed.stagingRedeemed || allowed.vouchers || allowed.income) {
+      renewRes = renewHotCacheTtlIfValid(cache, versionInfo, map, !!opts.forceRenewTtl, allowed);
+      if (renewRes.reason && renewRes.reason.indexOf("version_changed_concurrently") >= 0) {
+        // Re-evaluate against latest versions instead of falling through with stale flags
+        versionInfo = getDataVersionInfo(null, false, !!opts.hasLock);
+        map = cache.getAll(initialKeys);
+        needs = evaluatePartitions(versionInfo, map, false);
+        renewRes = renewHotCacheTtlIfValid(cache, versionInfo, map, !!opts.forceRenewTtl, {
+          core: !needs.core,
+          banks: !needs.banks,
+          stagingRedeemed: !needs.rawSR,
+          vouchers: !needs.rawVouchers,
+          income: !needs.income
+        });
+      }
+      if (renewRes.missingVouchers) {
+        needs.vouchers = true;
+      }
+      if (renewRes.missingIncome) {
+        needs.income = true;
+      }
+    }
+  }
+
+  if (!needs.core && !needs.banks && !needs.vouchers && !needs.income) {
+    if (renewRes && renewRes.renewed) {
+      recordTelemetry("ttl_renewed");
+      return {
+        warmed: false,
+        renewed: true,
+        keysCount: renewRes.keysCount,
+        version: versionInfo.version,
+        ms: Date.now() - t0
+      };
+    }
+    const reason = (renewRes && renewRes.reason) ? renewRes.reason : ((opts.renewTtlIfAged || opts.forceRenewTtl) ? "already_fresh" : "already_hot");
+    if (reason === "already_fresh") recordTelemetry("already_fresh");
+    return {
+      warmed: false,
+      renewed: false,
+      reason: reason,
+      ageSec: renewRes && Number.isFinite(renewRes.ageSec) ? renewRes.ageSec : null,
+      version: versionInfo.version,
+      ms: Date.now() - t0
+    };
+  }
+
+  let outMeta = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const preVer = readPartitionVersionsFast();
+    const fetched = fetchSheetsRowsWithFallback(function(name) {
+      const p = classifySheetPartition(name);
+      if (p === "CORE") return needs.core;
+      if (p === "BANKS") return needs.banks;
+      if (p === "INCOME") return needs.income;
+      if (p === "VOUCHERS_SYS" || p === "VOUCHERS_BRAND") return needs.vouchers;
+      return false;
+    }, null);
+
+    const parsed = parseSheetsIntoResult(fetched.items, fetched.sheetUrl);
+    if (needs.income) finalizeIncomeSummary(parsed.income);
+    if (needs.core) {
+      const sp = preVer.scriptProps || {};
+      parsed.systemStatus = {
+        lastEmailSyncTime: sp.LAST_EMAIL_SYNC_TIME || null,
+        lastEmailSyncStatus: sp.LAST_EMAIL_SYNC_STATUS || null,
+        lastEmailSyncCount: sp.LAST_EMAIL_SYNC_COUNT || null
+      };
+    }
+    const postVer = readPartitionVersionsFast();
+    const safeCore = !needs.core || (preVer.verCore === postVer.verCore);
+    const safeBanks = !needs.banks || (preVer.verBanks === postVer.verBanks);
+    const safeVouchers = !needs.vouchers || (preVer.verVouchers === postVer.verVouchers);
+    const safeIncome = !needs.income || (preVer.verIncome === postVer.verIncome);
+
+    if ((!safeCore || !safeBanks || !safeVouchers || !safeIncome) && attempt === 0) {
+      continue;
+    }
+
+    const written = storePartitionCaches(cache, postVer, {
+      saveCore: needs.core && safeCore,
+      saveBanks: needs.banks && safeBanks,
+      saveVouchers: needs.vouchers && safeVouchers,
+      saveStagingRedeemed: needs.vouchers && safeVouchers,
+      saveIncome: needs.income && safeIncome
+    }, parsed);
+
+    const anySaved = Object.keys(written).length > 0;
+    const anyRenewed = !!(renewRes && renewRes.renewed);
+    outMeta = {
+      warmed: anySaved,
+      renewed: anyRenewed,
+      source: fetched.source,
+      rebuilt: {
+        core: !!written.core,
+        banks: !!written.banks,
+        vouchers: !!written.vouchers,
+        income: !!written.income
+      },
+      version: postVer.version,
+      ms: Date.now() - t0
+    };
+    break;
+  }
+
+  recordTelemetry(outMeta && outMeta.warmed ? (outMeta.renewed ? "rebuilt_and_renewed" : "rebuilt") : (renewRes && renewRes.renewed ? "ttl_renewed" : "skipped"));
+  return outMeta;
+}
+
+/**
+ * 4-Hour Time-Driven Keepalive Cron Handler (runs without holding write ScriptLock).
+ */
+function warmAllAppCacheCron() {
+  return warmAppCacheIfNeeded(false, { renewTtlIfAged: true, forceDriveCheck: true });
+}
+
+/**
+ * Inspects current CacheService partition health, chunk integrity, and keepalive TTL age.
+ */
+function getCacheHealthStatus() {
+  const cache = CacheService.getScriptCache();
+  const ver = getDataVersionInfo(null, false, false);
+  const keys = ["CACHE_CORE", "CACHE_BANKS", "CACHE_VOUCHERS_META", "CACHE_STAGING_REDEEMED", "CACHE_INCOME_META", CACHE_KEEPALIVE_KEY];
+  const map = cache.getAll(keys);
+
+  let coreOk = false, banksOk = false, srOk = false, vouchersOk = false, incomeOk = false;
+  try { coreOk = !!(map.CACHE_CORE && String(JSON.parse(map.CACHE_CORE).v) === String(ver.verCore)); } catch (_) {}
+  try { banksOk = !!(map.CACHE_BANKS && String(JSON.parse(map.CACHE_BANKS).v) === String(ver.verBanks)); } catch (_) {}
+  try { srOk = !!(map.CACHE_STAGING_REDEEMED && String(JSON.parse(map.CACHE_STAGING_REDEEMED).v) === String(ver.verVouchers)); } catch (_) {}
+  try { vouchersOk = !!readChunkedCacheRaw(cache, "CACHE_VOUCHERS", map.CACHE_VOUCHERS_META, ver.verVouchers); } catch (_) {}
+  try { incomeOk = !!readChunkedCacheRaw(cache, "CACHE_INCOME", map.CACHE_INCOME_META, ver.verIncome); } catch (_) {}
+
+  const kaMeta = parseKeepaliveMeta(map[CACHE_KEEPALIVE_KEY]);
+  const now = Date.now();
+  const partAgesSec = {};
+  let oldestTs = null;
+  ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+    const ts = kaMeta.p[k];
+    if (Number.isFinite(ts) && ts > 0) {
+      partAgesSec[k] = Math.round(Math.max(0, now - ts) / 1000);
+      if (oldestTs === null || ts < oldestTs) oldestTs = ts;
+    } else {
+      partAgesSec[k] = null;
+    }
+  });
+  const ageSec = oldestTs !== null ? Math.round(Math.max(0, now - oldestTs) / 1000) : null;
+  const ttlRemainingSec = ageSec !== null ? Math.max(0, CACHE_TTL_SECONDS - ageSec) : null;
+
+  let triggersInfo = { accessible: false, keepaliveCount: 0, allCronFunctions: [] };
+  try {
+    const trigs = ScriptApp.getProjectTriggers();
+    const handlers = trigs.map(t => t.getHandlerFunction());
+    triggersInfo = {
+      accessible: true,
+      keepaliveCount: handlers.filter(h => h === "warmAllAppCacheCron").length,
+      allCronFunctions: handlers
+    };
+  } catch (tErr) {
+    triggersInfo.error = tErr.message;
+  }
+
+  const sp = ver.scriptProps || {};
+  return {
+    success: true,
+    allHot: coreOk && banksOk && srOk && vouchersOk && incomeOk,
+    partitions: { core: coreOk, banks: banksOk, stagingRedeemed: srOk, vouchers: vouchersOk, income: incomeOk },
+    versions: { version: ver.version, verCore: ver.verCore, verBanks: ver.verBanks, verVouchers: ver.verVouchers, verIncome: ver.verIncome },
+    keepalive: {
+      ts: oldestTs,
+      ageSec: ageSec,
+      ttlRemainingSec: ttlRemainingSec,
+      renewAfterSec: Math.round(CACHE_KEEPALIVE_RENEW_AFTER_MS / 1000),
+      partitionAgesSec: partAgesSec
+    },
+    lastWarm: {
+      time: sp.LAST_CACHE_WARM_TIME || null,
+      status: sp.LAST_CACHE_WARM_STATUS || null,
+      ms: sp.LAST_CACHE_WARM_MS ? Number(sp.LAST_CACHE_WARM_MS) : null
+    },
+    triggers: triggersInfo
+  };
+}
+
+/**
+ * Idempotently installs the 4-hour warmAllAppCacheCron time-driven trigger (and deduplicates extras).
+ * Run once in script.google.com or via ?action=SETUP_CACHE_KEEPALIVE_TRIGGER.
+ */
+function ensureWarmCacheTrigger() {
+  const lock = LockService.getScriptLock();
+  let hasLock = false;
+  let removed = 0;
+  let created = false;
+  try {
+    if (!lock.tryLock(10000)) {
+      return {
+        success: false,
+        action: "SETUP_CACHE_KEEPALIVE_TRIGGER",
+        error: "Could not acquire ScriptLock"
+      };
+    }
+    hasLock = true;
+    const existing = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === "warmAllAppCacheCron");
+    while (existing.length > 1) {
+      ScriptApp.deleteTrigger(existing.pop());
+      removed++;
+    }
+    if (existing.length === 0) {
+      ScriptApp.newTrigger("warmAllAppCacheCron").timeBased().everyHours(4).create();
+      created = true;
+    }
+  } catch (err) {
+    return {
+      success: false,
+      action: "SETUP_CACHE_KEEPALIVE_TRIGGER",
+      needsManualConsent: /permission|auth|scriptapp/i.test(String(err.message || "")),
+      triggerFunction: "warmAllAppCacheCron",
+      intervalHours: 4,
+      error: err.message
+    };
+  } finally {
+    if (hasLock) {
+      try { lock.releaseLock(); } catch (_) {}
+    }
+  }
+
+  const warmResult = warmAllAppCacheCron();
+  return {
+    success: true,
+    action: "SETUP_CACHE_KEEPALIVE_TRIGGER",
+    created: created,
+    dedupedRemoved: removed,
+    activeKeepaliveTriggers: 1,
+    intervalHours: 4,
+    warmResult: warmResult
+  };
+}
+
+/**
+ * Patches TAG_CARD mutations in place inside CacheService under ScriptLock (~15-40ms) when warm,
+ * strictly filtering placeholder codes and propagating Active Cards benefit auto-flips;
+ * all other mutations cleanly invalidate only their affected partition.
+ */
+function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
+  if (!newVerInfo || action !== "TAG_CARD") return false;
+  const cache = CacheService.getScriptCache();
+  try {
+    const metaStr = cache.get("CACHE_VOUCHERS_META");
+    const raw = readChunkedCacheRaw(cache, "CACHE_VOUCHERS", metaStr, newVerInfo.verVouchers - 1);
+    if (!raw) return false;
+
+    const rawCodes = (data.codes || [])
+      .concat(data.bookingIds || [])
+      .concat(data.code ? [data.code] : [])
+      .concat(data.bookingId ? [data.bookingId] : []);
+    const codesSet = new Set(
+      (Array.isArray(rawCodes) ? rawCodes : [rawCodes])
+        .map(c => String(c || "").replace(/^'/, "").trim().toUpperCase())
+        .filter(c => c && !isPlaceholderVoucherCode(c))
+    );
+    const newCard = String(data.cardTag || data.card || "").trim();
+    if (!codesSet.size || !newCard) return false;
+
+    const srStr = cache.get("CACHE_STAGING_REDEEMED");
+    const srObj = srStr ? JSON.parse(srStr) : null;
+    if (!srObj || String(srObj.v) !== String(newVerInfo.verVouchers - 1)) return false;
+
+    const matchesTagTarget = function(item) {
+      const c = String(item.code || "").replace(/^'/, "").trim().toUpperCase();
+      const b = String(item.bookingId || "").replace(/^'/, "").trim().toUpperCase();
+      const realCode = c && !isPlaceholderVoucherCode(c) && codesSet.has(c);
+      const realBid = b && b.startsWith("RUPS-") && codesSet.has(b);
+      return realCode || realBid;
+    };
+
+    const updatedChunks = {};
+    for (let c = 0; c < raw.rawChunks.length; c++) {
+      const list = JSON.parse(raw.rawChunks[c]);
+      let changed = false;
+      for (let i = 0; i < list.length; i++) {
+        if (matchesTagTarget(list[i])) {
+          list[i].card = newCard;
+          changed = true;
+        }
+      }
+      const chunkOut = changed ? JSON.stringify(list) : raw.rawChunks[c];
+      if (utf8ByteLen(chunkOut) >= CACHE_CHUNK_LIMIT) return false;
+      updatedChunks["CACHE_VOUCHERS_" + (c + 1)] = chunkOut;
+    }
+
+    (srObj.staging || []).forEach(s => { if (matchesTagTarget(s)) s.card = newCard; });
+    (srObj.redeemed || []).forEach(r => { if (matchesTagTarget(r)) r.card = newCard; });
+    (srObj.unassigned || []).forEach(u => { if (matchesTagTarget(u)) u.card = newCard; });
+    srObj.v = newVerInfo.verVouchers;
+    const nextSr = JSON.stringify(srObj);
+    if (utf8ByteLen(nextSr) >= CACHE_CHUNK_LIMIT) return false;
+    updatedChunks["CACHE_STAGING_REDEEMED"] = nextSr;
+    updatedChunks["CACHE_VOUCHERS_META"] = JSON.stringify({
+      v: newVerInfo.verVouchers,
+      numChunks: raw.rawChunks.length,
+      total: raw.meta.total,
+      version: newVerInfo.version
+    });
+
+    // Update Active Cards benefit column cleanly if a tagged brand maps to a card benefit
+    const brandToBenefitKey = function(brandName) {
+      const b = String(brandName || "").toLowerCase();
+      if (b.includes("cult live") || b.includes("cultlive") || b.includes("live")) return "Cult_Live_90D";
+      if (b.includes("times") || b.includes("amazon pay")) return null;
+      if (b.includes("lakme") || b.includes("four fountains") || b.includes("fourfountains") || b.includes("four") || b.includes("spa")) return "Spa_Lakme";
+      if (b.includes("thyrocare") || b.includes("health")) return "Health_Thyrocare";
+      if (b.includes("amazon prime") || b.includes("amazonprime") || b.includes("prime") || b.includes("amazon")) return "Amazon_Prime";
+      if (b.includes("cult elite") || b.includes("cult.fit") || b.includes("cultfit") || b.includes("cult")) return "Cult_Elite_1M";
+      if (b.includes("uber")) return "Uber";
+      if (b.includes("myntra")) return "Myntra";
+      if (b.includes("decathlon")) return "Decathlon";
+      if (b.includes("reliance")) return "Reliance_Digital";
+      if (b.includes("bigbasket") || b.includes("big basket")) return "BigBasket";
+      if (b.includes("apollo")) return "Apollo_Pharmacy";
+      if (b.includes("kalyan")) return "Kalyan_Jewellers";
+      if (b.includes("taxspanner")) return "TaxSpanner";
+      return null;
+    };
+
+    const benefitKeysToFlip = new Set(
+      ((parsedRes && Array.isArray(parsedRes.updated)) ? parsedRes.updated : [])
+        .map(u => brandToBenefitKey(u.brand))
+        .filter(Boolean)
+    );
+
+    const coreStr = cache.get("CACHE_CORE");
+    if (coreStr) {
+      const coreObj = JSON.parse(coreStr);
+      if (!coreObj || String(coreObj.v) !== String(newVerInfo.verCore - 1)) {
+        return false;
+      }
+      if (benefitKeysToFlip.size > 0 && Array.isArray(coreObj.cards)) {
+        const tagStrUpper = newCard.replace(/['\s]/g, "").toUpperCase();
+        const tagLast4Match = tagStrUpper.match(/(\d{4})$/);
+        const tagLast4 = tagLast4Match ? tagLast4Match[1] : "";
+        const expectedBank = tagStrUpper.startsWith("PNB") ? "pnb"
+          : (tagStrUpper.startsWith("CANARA") ? "canara"
+          : (tagStrUpper.startsWith("JANA") ? "jana"
+          : (tagStrUpper.startsWith("UNION") ? "union"
+          : (tagStrUpper.startsWith("BOB") ? "baroda" : ""))));
+        const expectedType = /CC/.test(tagStrUpper) ? "credit" : (/DC/.test(tagStrUpper) ? "debit" : "");
+        const nowStr = formatISTTimestamp(new Date());
+        if (tagLast4) {
+          coreObj.cards.forEach(c => {
+            const cNum = String(c.cardNumber || "").replace(/['\s]/g, "");
+            const bNorm = String(c.bank || "").toLowerCase();
+            const tNorm = String(c.type || "").toLowerCase();
+            const last4Match = cNum && cNum.slice(-4) === tagLast4;
+            const bankMatch = !expectedBank || bNorm.includes(expectedBank) || (expectedBank === "baroda" && bNorm.includes("bob"));
+            const typeMatch = !expectedType || tNorm.includes(expectedType);
+            if (last4Match && bankMatch && typeMatch && c.benefits) {
+              benefitKeysToFlip.forEach(bk => {
+                if (c.benefits[bk] && c.benefits[bk] !== "Not Applicable") {
+                  c.benefits[bk] = "Redeemed";
+                }
+              });
+              c.lastUpdated = nowStr;
+            }
+          });
+        }
+      }
+      coreObj.v = newVerInfo.verCore;
+      const nextCore = JSON.stringify(coreObj);
+      if (utf8ByteLen(nextCore) >= CACHE_CHUNK_LIMIT) return false;
+      updatedChunks["CACHE_CORE"] = nextCore;
+    }
+
+    cache.putAll(updatedChunks, CACHE_TTL_SECONDS);
+    const patchedParts = { vouchers: Date.now(), stagingRedeemed: Date.now() };
+    if (updatedChunks.CACHE_CORE) patchedParts.core = Date.now();
+    touchKeepaliveMeta(cache, patchedParts);
+    return true;
+  } catch (patchErr) {
+    console.warn("Cache patch fallback to invalidation:", patchErr.message);
+  }
+  return false;
 }
 
 /**
@@ -3907,6 +5452,7 @@ function doGet(e) {
     try {
       const ss = getSpreadsheet();
       const res = setupBankAccountsTab(ss, e.parameter.force === "true");
+      bumpDataVersion(['BANKS']);
       return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
     } catch(err) {
       return ContentService.createTextOutput(JSON.stringify({ error: err.message })).setMimeType(ContentService.MimeType.JSON);
@@ -3915,7 +5461,7 @@ function doGet(e) {
     }
   }
 
-  // Fetch all Bank Accounts in JSON format (Requires 1-Week Session Token)
+  // Fetch all Bank Accounts in JSON format (Cache-First + Sheets v4 + Fallback)
   if (e && e.parameter && e.parameter.action === "GET_BANK_ACCOUNTS") {
     const providedAuth = e.parameter.token || e.parameter.auth || e.parameter.key || "";
     const authCheck = validateAuth(providedAuth);
@@ -3923,27 +5469,41 @@ function doGet(e) {
       return ContentService.createTextOutput(JSON.stringify({ error: authCheck.error, accounts: [] })).setMimeType(ContentService.MimeType.JSON);
     }
     try {
-      const ss = getSpreadsheet();
-      let sheet = ss.getSheetByName("Bank Accounts");
-      if (!sheet) {
-        setupBankAccountsTab(ss);
-        sheet = ss.getSheetByName("Bank Accounts");
-      }
-      const data = sheet.getDataRange().getValues();
-      if (data.length <= 1) {
-        return ContentService.createTextOutput(JSON.stringify({ success: true, accounts: [] })).setMimeType(ContentService.MimeType.JSON);
-      }
-      const headers = data[0];
-      const accounts = [];
-      for (let i = 1; i < data.length; i++) {
-        const row = data[i];
-        const acc = {};
-        for (let j = 0; j < headers.length; j++) {
-          acc[headers[j]] = row[j];
+      const bypass = !!(e.parameter.bypass_cache === "true" || e.parameter.force === "true");
+      const cache = CacheService.getScriptCache();
+      const versionInfo = getDataVersionInfo(null, bypass);
+      if (!bypass) {
+        const cachedBanksStr = cache.get("CACHE_BANKS");
+        if (cachedBanksStr) {
+          try {
+            const parsedBanks = JSON.parse(cachedBanksStr);
+            if (parsedBanks && String(parsedBanks.v) === String(versionInfo.verBanks) && Array.isArray(parsedBanks.accounts)) {
+              return ContentService.createTextOutput(JSON.stringify({
+                success: true,
+                count: parsedBanks.accounts.length,
+                accounts: parsedBanks.accounts,
+                cached: true
+              })).setMimeType(ContentService.MimeType.JSON);
+            }
+          } catch (_) {}
         }
-        accounts.push(acc);
       }
-      return ContentService.createTextOutput(JSON.stringify({ success: true, count: accounts.length, accounts: accounts })).setMimeType(ContentService.MimeType.JSON);
+      const fetched = fetchSheetsRowsWithFallback(n => n === "Bank Accounts", null, e.parameter.fallback === "spreadsheet");
+      if (!fetched.items.length) {
+        ensureSystemTabsExistLocked();
+        const retryFetch = fetchSheetsRowsWithFallback(n => n === "Bank Accounts", null, true);
+        const accounts = retryFetch.items.length ? parseBankAccountsRows(retryFetch.items[0].rows) : [];
+        return ContentService.createTextOutput(JSON.stringify({ success: true, count: accounts.length, accounts: accounts })).setMimeType(ContentService.MimeType.JSON);
+      }
+      const accounts = parseBankAccountsRows(fetched.items[0].rows);
+      try {
+        const bankPayload = JSON.stringify({ v: versionInfo.verBanks, accounts: accounts });
+        if (utf8ByteLen(bankPayload) < CACHE_CHUNK_LIMIT) {
+          cache.put("CACHE_BANKS", bankPayload, CACHE_TTL_SECONDS);
+          touchKeepaliveMeta(cache, { banks: Date.now() });
+        }
+      } catch (_) {}
+      return ContentService.createTextOutput(JSON.stringify({ success: true, count: accounts.length, accounts: accounts, source: fetched.source })).setMimeType(ContentService.MimeType.JSON);
     } catch(err) {
       return ContentService.createTextOutput(JSON.stringify({ error: err.message })).setMimeType(ContentService.MimeType.JSON);
     }
@@ -3963,23 +5523,43 @@ function doGet(e) {
   }
 
   try {
-    const ss = getSpreadsheet();
-
-    // Fast-Path: Fetch only Ingested Vouchers from "New" sheet (~400ms)
+    // Fast-Path: Fetch only Ingested Vouchers from "New" tab (Cache-First, zero openById)
     if (e && e.parameter && (e.parameter.action === "GET_INGESTED_ONLY" || e.parameter.fast === "staging")) {
-      const staging = getStagingFromNewSheet(ss);
+      const bypass = !!(e.parameter.bypass_cache === "true" || e.parameter.force === "true");
+      const cache = CacheService.getScriptCache();
+      const versionInfo = getDataVersionInfo(null, bypass);
+      if (!bypass) {
+        const srStr = cache.get("CACHE_STAGING_REDEEMED");
+        if (srStr) {
+          try {
+            const parsedSR = JSON.parse(srStr);
+            if (parsedSR && String(parsedSR.v) === String(versionInfo.verVouchers) && Array.isArray(parsedSR.staging)) {
+              return ContentService.createTextOutput(JSON.stringify({
+                success: true,
+                action: "GET_INGESTED_ONLY",
+                staging: parsedSR.staging,
+                cached: true,
+                lastUpdated: formatISTTimestamp(new Date())
+              })).setMimeType(ContentService.MimeType.JSON);
+            }
+          } catch (_) {}
+        }
+      }
+      const fetched = fetchSheetsRowsWithFallback(n => n === "New", null, e.parameter.fallback === "spreadsheet");
+      const staging = fetched.items.length ? parseStagingRows(fetched.items[0].rows) : [];
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         action: "GET_INGESTED_ONLY",
         staging: staging,
+        source: fetched.source,
         lastUpdated: formatISTTimestamp(new Date())
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // Fast-Path: Spreadsheet modification check (~150ms)
+    // Fast-Path: Spreadsheet modification check (~20ms internal, zero openById)
     if (e && e.parameter && e.parameter.action === "CHECK_MODIFIED") {
       const bypass = !!(e.parameter.bypass_cache === "true" || e.parameter.force === "true");
-      const versionInfo = getDataVersionInfo(ss);
+      const versionInfo = getDataVersionInfo(null, bypass);
       const clientTimestamp = Number(e.parameter.since || 0);
       const clientVersion = Number(e.parameter.version || 0);
       const notModified = !bypass && (
@@ -3992,21 +5572,56 @@ function doGet(e) {
         action: "CHECK_MODIFIED",
         notModified: notModified,
         version: versionInfo.version,
+        verCore: versionInfo.verCore,
+        verBanks: versionInfo.verBanks,
+        verVouchers: versionInfo.verVouchers,
+        verIncome: versionInfo.verIncome,
         lastUpdated: versionInfo.lastUpdated
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // Trigger on-demand reconciliation of pending vouchers
+    // Fast-Path: Inspect CacheService health, partition freshness, keepalive TTL age & triggers
+    if (e && e.parameter && e.parameter.action === "CHECK_CACHE_HEALTH") {
+      return ContentService.createTextOutput(JSON.stringify(getCacheHealthStatus())).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Fast-Path: Manually trigger cache warm / TTL slide check cleanly without sheet mutation
+    if (e && e.parameter && e.parameter.action === "RUN_CACHE_WARM") {
+      const force = !!(e.parameter.force === "true" || e.parameter.rebuild === "true");
+      const forceRenew = !!(e.parameter.renew === "true" || e.parameter.force_renew === "true");
+      const warmRes = warmAppCacheIfNeeded(force, {
+        renewTtlIfAged: true,
+        forceRenewTtl: forceRenew,
+        forceDriveCheck: force
+      });
+      return ContentService.createTextOutput(JSON.stringify(Object.assign({ success: true, action: "RUN_CACHE_WARM" }, warmRes))).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Fast-Path: Idempotently install/dedup the 4-hour warmAllAppCacheCron time-driven trigger
+    if (e && e.parameter && e.parameter.action === "SETUP_CACHE_KEEPALIVE_TRIGGER") {
+      return ContentService.createTextOutput(JSON.stringify(ensureWarmCacheTrigger())).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // Trigger on-demand reconciliation of pending vouchers under ScriptLock
     if (e && e.parameter && e.parameter.reconcile === "true") {
-      const rec = reconcilePendingVouchers(ss);
-      if (rec.length > 0) {
-        bumpDataVersion(['VOUCHERS']);
+      const rLock = LockService.getScriptLock();
+      if (!rLock.tryLock(15000)) {
+        return ContentService.createTextOutput(JSON.stringify({ error: "Server busy processing another write operation." })).setMimeType(ContentService.MimeType.JSON);
       }
-      return ContentService.createTextOutput(JSON.stringify({
-        success: true,
-        count: rec.length,
-        reconciled: rec
-      })).setMimeType(ContentService.MimeType.JSON);
+      try {
+        const ss = getSpreadsheet();
+        const rec = reconcilePendingVouchers(ss);
+        if (rec.length > 0) {
+          bumpDataVersion(['VOUCHERS']);
+        }
+        return ContentService.createTextOutput(JSON.stringify({
+          success: true,
+          count: rec.length,
+          reconciled: rec
+        })).setMimeType(ContentService.MimeType.JSON);
+      } finally {
+        try { rLock.releaseLock(); } catch (_) {}
+      }
     }
 
     // Explicit on-demand email sync (throttled): Only runs when explicitly requested to protect daily Gmail quota
@@ -4018,10 +5633,11 @@ function doGet(e) {
       }
     }
 
-    // High-Speed Fast Path: Partitioned CacheService + Single-Round-Trip Conditional Fetch
+    // High-Speed Fast Path: Cache-First + Zero-openById 304/Warm + Partitioned Parallel Fallback
     const bypassCache = !!(e && e.parameter && (e.parameter.bypass_cache === "true" || e.parameter.force === "true" || e.parameter.nocache === "true"));
+    const forceSpreadsheetFallback = !!(e && e.parameter && e.parameter.fallback === "spreadsheet");
     const cache = CacheService.getScriptCache();
-    let versionInfo = getDataVersionInfo(ss, bypassCache);
+    let versionInfo = getDataVersionInfo(null, bypassCache);
 
     const ifNoneMatchVer = Number(e && e.parameter && e.parameter.if_none_match_version ? e.parameter.if_none_match_version : 0);
     if (!bypassCache && ifNoneMatchVer > 0 && ifNoneMatchVer === versionInfo.version) {
@@ -4029,30 +5645,206 @@ function doGet(e) {
         success: true,
         notModified: true,
         version: versionInfo.version,
+        verCore: versionInfo.verCore,
+        verBanks: versionInfo.verBanks,
+        verVouchers: versionInfo.verVouchers,
+        verIncome: versionInfo.verIncome,
         lastUpdated: versionInfo.lastUpdated
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
+    // Partitioned Parallel Cold Endpoint (fallback for when full-sheet read runs in parallel domains)
+    if (e && e.parameter && e.parameter.action === "GET_PARTITION") {
+      const part = String(e.parameter.part || "core");
+      const rawBucket = parseInt(e.parameter.bucket, 10);
+      const rawBuckets = parseInt(e.parameter.buckets, 10);
+      const buckets = Math.max(1, Math.min(4, isNaN(rawBuckets) ? 2 : rawBuckets));
+      const bucket = Math.max(0, Math.min(buckets - 1, isNaN(rawBucket) ? 0 : rawBucket));
+
+      if (!bypassCache) {
+        if (part === "core") {
+          const coreMap = cache.getAll(["CACHE_CORE", "CACHE_BANKS"]);
+          try {
+            const cObj = coreMap.CACHE_CORE ? JSON.parse(coreMap.CACHE_CORE) : null;
+            const bObj = coreMap.CACHE_BANKS ? JSON.parse(coreMap.CACHE_BANKS) : null;
+            if (cObj && String(cObj.v) === String(versionInfo.verCore) && bObj && String(bObj.v) === String(versionInfo.verBanks)) {
+              return ContentService.createTextOutput(JSON.stringify({
+                success: true,
+                part: "core",
+                cached: true,
+                sheetUrl: cObj.sheetUrl,
+                cooldowns: cObj.cooldowns || [],
+                cards: cObj.cards || [],
+                bankAccounts: bObj.accounts || [],
+                systemStatus: cObj.systemStatus || {},
+                version: versionInfo.version,
+                verCore: versionInfo.verCore,
+                verBanks: versionInfo.verBanks,
+                verVouchers: versionInfo.verVouchers,
+                verIncome: versionInfo.verIncome,
+                lastUpdated: versionInfo.lastUpdated
+              })).setMimeType(ContentService.MimeType.JSON);
+            }
+          } catch (_) {}
+        } else if (part === "staging_income") {
+          const siMap = cache.getAll(["CACHE_STAGING_REDEEMED", "CACHE_INCOME_META"]);
+          try {
+            const srObj = siMap.CACHE_STAGING_REDEEMED ? JSON.parse(siMap.CACHE_STAGING_REDEEMED) : null;
+            const iRaw = readChunkedCacheRaw(cache, "CACHE_INCOME", siMap.CACHE_INCOME_META, versionInfo.verIncome);
+            if (srObj && String(srObj.v) === String(versionInfo.verVouchers) && Array.isArray(srObj.unassigned) && iRaw) {
+              const jsonOut = JSON.stringify({
+                success: true,
+                part: "staging_income",
+                cached: true,
+                staging: srObj.staging || [],
+                redeemed: srObj.redeemed || [],
+                unassigned: srObj.unassigned || [],
+                version: versionInfo.version,
+                verCore: versionInfo.verCore,
+                verBanks: versionInfo.verBanks,
+                verVouchers: versionInfo.verVouchers,
+                verIncome: versionInfo.verIncome,
+                lastUpdated: versionInfo.lastUpdated
+              });
+              const incomeHead = JSON.stringify({
+                allTime: iRaw.meta.allTime || { gross: 0, charges: 0, net: 0, count: 0 },
+                byYear: iRaw.meta.byYear || {}
+              });
+              const ledgerArrStr = spliceJsonArrayChunks(iRaw.rawChunks);
+              const fullStr = jsonOut.slice(0, -1) + ',"income":' + incomeHead.slice(0, -1) + ',"ledger":' + ledgerArrStr + '}}';
+              return ContentService.createTextOutput(fullStr).setMimeType(ContentService.MimeType.JSON);
+            }
+          } catch (_) {}
+        } else if (part === "brands") {
+          const bKey = "CACHE_BRAND_BUCKET_" + buckets + "_" + bucket;
+          const bStr = cache.get(bKey);
+          try {
+            const bObj = bStr ? JSON.parse(bStr) : null;
+            if (bObj && String(bObj.v) === String(versionInfo.verVouchers)) {
+              return ContentService.createTextOutput(JSON.stringify({
+                success: true,
+                part: "brands",
+                bucket: bucket,
+                buckets: buckets,
+                cached: true,
+                vouchers: bObj.vouchers || [],
+                version: versionInfo.version,
+                verCore: versionInfo.verCore,
+                verBanks: versionInfo.verBanks,
+                verVouchers: versionInfo.verVouchers,
+                verIncome: versionInfo.verIncome,
+                lastUpdated: versionInfo.lastUpdated
+              })).setMimeType(ContentService.MimeType.JSON);
+            }
+          } catch (_) {}
+        }
+      }
+
+      // Cold/uncached read for requested partition with pre/post version fencing
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const preVer = readPartitionVersionsFast();
+        let predicate = null;
+        if (part === "core") {
+          predicate = n => CORE_SHEET_NAMES.has(n) || BANK_SHEET_NAMES.has(n);
+        } else if (part === "staging_income") {
+          predicate = n => VOUCHER_SYS_SHEET_NAMES.has(n) || INCOME_SHEET_NAMES.has(n);
+        } else if (part === "brands") {
+          predicate = n => classifySheetPartition(n) === "VOUCHERS_BRAND";
+        } else {
+          return ContentService.createTextOutput(JSON.stringify({ error: "Invalid partition: " + part })).setMimeType(ContentService.MimeType.JSON);
+        }
+
+        const fetched = fetchSheetsRowsWithFallback(predicate, null, forceSpreadsheetFallback);
+        let selectedItems = fetched.items;
+        if (part === "brands") {
+          selectedItems.sort((a, b) => a.name.localeCompare(b.name));
+          selectedItems = selectedItems.filter((_, idx) => (idx % buckets) === bucket);
+        }
+        const parsed = parseSheetsIntoResult(selectedItems, fetched.sheetUrl);
+        if (part === "core") {
+          const sp = preVer.scriptProps || {};
+          parsed.systemStatus = {
+            lastEmailSyncTime: sp.LAST_EMAIL_SYNC_TIME || null,
+            lastEmailSyncStatus: sp.LAST_EMAIL_SYNC_STATUS || null,
+            lastEmailSyncCount: sp.LAST_EMAIL_SYNC_COUNT || null
+          };
+        } else if (part === "staging_income") {
+          finalizeIncomeSummary(parsed.income);
+        }
+
+        const postVer = readPartitionVersionsFast();
+        const verMatched = (part === "core")
+          ? (preVer.verCore === postVer.verCore && preVer.verBanks === postVer.verBanks)
+          : (part === "staging_income")
+            ? (preVer.verVouchers === postVer.verVouchers && preVer.verIncome === postVer.verIncome)
+            : (preVer.verVouchers === postVer.verVouchers);
+
+        if (!verMatched && attempt === 0) continue;
+
+        if (verMatched) {
+          if (part === "core") {
+            storePartitionCaches(cache, postVer, { saveCore: true, saveBanks: true }, parsed);
+          } else if (part === "staging_income") {
+            storePartitionCaches(cache, postVer, { saveIncome: true, saveStagingRedeemed: true }, parsed);
+          } else if (part === "brands") {
+            try {
+              const bkStr = JSON.stringify({ v: postVer.verVouchers, vouchers: parsed.vouchers });
+              if (utf8ByteLen(bkStr) < CACHE_CHUNK_LIMIT) cache.put("CACHE_BRAND_BUCKET_" + buckets + "_" + bucket, bkStr, CACHE_TTL_SECONDS);
+            } catch (_) {}
+          }
+        }
+
+        const out = {
+          success: true,
+          part: part,
+          bucket: bucket,
+          buckets: buckets,
+          source: fetched.source,
+          version: postVer.version,
+          verCore: postVer.verCore,
+          verBanks: postVer.verBanks,
+          verVouchers: postVer.verVouchers,
+          verIncome: postVer.verIncome,
+          lastUpdated: postVer.lastUpdated
+        };
+        if (part === "core") {
+          out.sheetUrl = parsed.sheetUrl;
+          out.cooldowns = parsed.cooldowns;
+          out.cards = parsed.cards;
+          out.bankAccounts = parsed.bankAccounts;
+          out.systemStatus = parsed.systemStatus;
+        } else if (part === "staging_income") {
+          out.staging = parsed.staging;
+          out.redeemed = parsed.redeemed;
+          out.unassigned = parsed.unassigned;
+          out.income = parsed.income;
+        } else if (part === "brands") {
+          out.vouchers = parsed.vouchers;
+        }
+        return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+      }
+    }
+
     let coreValid = false;
+    let banksValid = false;
     let vouchersValid = false;
     let srValid = false;
     let incomeValid = false;
     let cachedCoreObj = null;
-    let cachedIncomeObj = null;
+    let cachedBanksObj = null;
+    let cachedIncomeRaw = null;
+    let cachedIncomeLegacy = null;
     let cachedSRObj = null;
-    let cachedVouchersList = [];
+    let cachedVouchersRaw = null;
+    let cachedVouchersParsed = [];
 
     if (!bypassCache) {
-      const initialKeys = ["CACHE_CORE", "CACHE_VOUCHERS_META", "CACHE_STAGING_REDEEMED", "CACHE_INCOME"];
+      const initialKeys = ["CACHE_CORE", "CACHE_BANKS", "CACHE_VOUCHERS_META", "CACHE_STAGING_REDEEMED", "CACHE_INCOME_META", "CACHE_INCOME"];
       const cachedMap = cache.getAll(initialKeys);
-      const cachedCoreStr = cachedMap["CACHE_CORE"];
-      const cachedMetaStr = cachedMap["CACHE_VOUCHERS_META"];
-      const cachedStagingRedeemedStr = cachedMap["CACHE_STAGING_REDEEMED"];
-      const cachedIncomeStr = cachedMap["CACHE_INCOME"];
 
       try {
-        if (cachedCoreStr) {
-          const parsedCore = JSON.parse(cachedCoreStr);
+        if (cachedMap.CACHE_CORE) {
+          const parsedCore = JSON.parse(cachedMap.CACHE_CORE);
           if (parsedCore && parsedCore.v !== undefined && String(parsedCore.v) === String(versionInfo.verCore)) {
             cachedCoreObj = parsedCore;
             coreValid = true;
@@ -4061,18 +5853,31 @@ function doGet(e) {
       } catch (_) {}
 
       try {
-        if (cachedIncomeStr) {
-          const parsedIncome = JSON.parse(cachedIncomeStr);
+        if (cachedMap.CACHE_BANKS) {
+          const parsedBanks = JSON.parse(cachedMap.CACHE_BANKS);
+          if (parsedBanks && parsedBanks.v !== undefined && String(parsedBanks.v) === String(versionInfo.verBanks) && Array.isArray(parsedBanks.accounts)) {
+            cachedBanksObj = parsedBanks;
+            banksValid = true;
+          }
+        }
+      } catch (_) {}
+
+      try {
+        if (cachedMap.CACHE_INCOME_META) {
+          cachedIncomeRaw = readChunkedCacheRaw(cache, "CACHE_INCOME", cachedMap.CACHE_INCOME_META, versionInfo.verIncome);
+          if (cachedIncomeRaw) incomeValid = true;
+        } else if (cachedMap.CACHE_INCOME) {
+          const parsedIncome = JSON.parse(cachedMap.CACHE_INCOME);
           if (parsedIncome && parsedIncome.v !== undefined && String(parsedIncome.v) === String(versionInfo.verIncome)) {
-            cachedIncomeObj = parsedIncome;
+            cachedIncomeLegacy = parsedIncome.income;
             incomeValid = true;
           }
         }
       } catch (_) {}
 
       try {
-        if (cachedStagingRedeemedStr) {
-          const parsedSR = JSON.parse(cachedStagingRedeemedStr);
+        if (cachedMap.CACHE_STAGING_REDEEMED) {
+          const parsedSR = JSON.parse(cachedMap.CACHE_STAGING_REDEEMED);
           if (parsedSR && parsedSR.v !== undefined && String(parsedSR.v) === String(versionInfo.verVouchers)) {
             cachedSRObj = parsedSR;
             srValid = true;
@@ -4081,48 +5886,59 @@ function doGet(e) {
       } catch (_) {}
 
       try {
-        if (cachedMetaStr) {
-          const meta = JSON.parse(cachedMetaStr);
-          if (meta && meta.v !== undefined && String(meta.v) === String(versionInfo.verVouchers)) {
-            const chunkKeys = [];
-            for (let c = 1; c <= meta.numChunks; c++) {
-              chunkKeys.push("CACHE_VOUCHERS_" + c);
-            }
-            const chunkMap = chunkKeys.length ? cache.getAll(chunkKeys) : {};
-            let allChunksPresent = true;
-            const tmpVouchers = [];
-            for (let c = 1; c <= meta.numChunks; c++) {
-              const chunkStr = chunkMap["CACHE_VOUCHERS_" + c];
-              if (!chunkStr) { allChunksPresent = false; break; }
-              tmpVouchers.push(...JSON.parse(chunkStr));
-            }
-            if (allChunksPresent && Array.isArray(tmpVouchers) && (meta.total === undefined || tmpVouchers.length === meta.total)) {
-              cachedVouchersList = tmpVouchers;
-              vouchersValid = true;
-            }
+        if (cachedMap.CACHE_VOUCHERS_META) {
+          cachedVouchersRaw = readChunkedCacheRaw(cache, "CACHE_VOUCHERS", cachedMap.CACHE_VOUCHERS_META, versionInfo.verVouchers);
+          if (cachedVouchersRaw) {
+            vouchersValid = true;
           }
         }
       } catch (cacheParseErr) {
         console.warn("Corrupted CacheService data, rebuilding partition:", cacheParseErr.message);
       }
 
-      if (coreValid && vouchersValid && srValid && incomeValid) {
-        const combined = {
-          sheetUrl: cachedCoreObj.sheetUrl || ss.getUrl(),
-          unassigned: cachedVouchersList.filter(v => v.brand === "Unassigned"),
+      if (coreValid && banksValid && vouchersValid && srValid && incomeValid) {
+        let unassignedArr = Array.isArray(cachedSRObj.unassigned) ? cachedSRObj.unassigned : null;
+        if (!unassignedArr) {
+          cachedVouchersParsed = JSON.parse(spliceJsonArrayChunks(cachedVouchersRaw.rawChunks));
+          unassignedArr = cachedVouchersParsed.filter(v => v.brand === "Unassigned");
+        }
+        const headJson = JSON.stringify({
+          sheetUrl: cachedCoreObj.sheetUrl || ("https://docs.google.com/spreadsheets/d/" + SPREADSHEET_ID + "/edit"),
+          unassigned: unassignedArr,
           cooldowns: cachedCoreObj.cooldowns || [],
           cards: cachedCoreObj.cards || [],
+          bankAccounts: cachedBanksObj.accounts || [],
           systemStatus: cachedCoreObj.systemStatus || {},
-          vouchers: cachedVouchersList,
           staging: cachedSRObj.staging || [],
           redeemed: cachedSRObj.redeemed || [],
-          shared: cachedSRObj.shared || [],
-          income: cachedIncomeObj.income || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] },
           version: versionInfo.version,
+          verCore: versionInfo.verCore,
+          verBanks: versionInfo.verBanks,
+          verVouchers: versionInfo.verVouchers,
+          verIncome: versionInfo.verIncome,
           lastUpdated: versionInfo.lastUpdated,
           cached: true
-        };
-        return ContentService.createTextOutput(JSON.stringify(combined)).setMimeType(ContentService.MimeType.JSON);
+        });
+        const vouchersArrStr = spliceJsonArrayChunks(cachedVouchersRaw.rawChunks);
+        let incomeJsonStr;
+        if (cachedIncomeRaw) {
+          const incHead = JSON.stringify({
+            allTime: cachedIncomeRaw.meta.allTime || { gross: 0, charges: 0, net: 0, count: 0 },
+            byYear: cachedIncomeRaw.meta.byYear || {}
+          });
+          incomeJsonStr = incHead.slice(0, -1) + ',"ledger":' + spliceJsonArrayChunks(cachedIncomeRaw.rawChunks) + "}";
+        } else {
+          incomeJsonStr = JSON.stringify(cachedIncomeLegacy || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] });
+        }
+        const combinedStr = headJson.slice(0, -1) + ',"vouchers":' + vouchersArrStr + ',"income":' + incomeJsonStr + "}";
+        return ContentService.createTextOutput(combinedStr).setMimeType(ContentService.MimeType.JSON);
+      }
+      if (vouchersValid && cachedVouchersRaw && cachedVouchersParsed.length === 0) {
+        try {
+          cachedVouchersParsed = JSON.parse(spliceJsonArrayChunks(cachedVouchersRaw.rawChunks));
+        } catch (_) {
+          vouchersValid = false;
+        }
       }
     } else {
       // User explicitly requested cache bypass: purge stale cache keys
@@ -4130,470 +5946,105 @@ function doGet(e) {
     }
 
     const needCore = bypassCache || !coreValid;
+    const needBanks = bypassCache || !banksValid;
     const needVouchers = bypassCache || !(vouchersValid && srValid);
     const needIncome = bypassCache || !incomeValid;
 
-    const sheets = ss.getSheets();
-    const sheetNameSet = new Set(sheets.map(s => s.getName()));
-    if (!sheetNameSet.has("\u23F1 Cooldowns") && !sheetNameSet.has("Cooldowns")) {
-      getOrInitCooldownsSheet(ss);
-    }
-    if (!sheetNameSet.has("Shared_Activity")) {
-      getOrInitSharedActivitySheet(ss);
-    }
-
-    const result = {
-      sheetUrl: (cachedCoreObj && cachedCoreObj.sheetUrl) || ss.getUrl(),
-      unassigned: !needVouchers ? cachedVouchersList.filter(v => v.brand === "Unassigned") : [],
-      cooldowns: !needCore ? (cachedCoreObj.cooldowns || []) : [],
-      vouchers: !needVouchers ? cachedVouchersList : [],
-      redeemed: !needVouchers ? (cachedSRObj.redeemed || []) : [],
-      cards: !needCore ? (cachedCoreObj.cards || []) : [],
-      shared: !needVouchers ? (cachedSRObj.shared || []) : [],
-      staging: !needVouchers ? (cachedSRObj.staging || []) : [],
-      income: !needIncome ? (cachedIncomeObj.income || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] }) : {
-        allTime: { gross: 0, charges: 0, net: 0, count: 0 },
-        byYear: {},
-        ledger: []
-      },
-      systemStatus: !needCore ? (cachedCoreObj.systemStatus || {}) : {}
-    };
-
-    const SKIPPED_SYNC_SHEETS = new Set([
-      "Deleted_Tombstones",
-      "Blocked Cards",
-      "Bank Accounts",
-      "Cards",
-      "RuPayIncomeBackup"
-    ]);
-
-    for (const sheet of sheets) {
-      const name = sheet.getName();
-      if (SKIPPED_SYNC_SHEETS.has(name)) continue;
-
-      const isCoreSheet = (name === "\u23F1 Cooldowns" || name === "Cooldowns" || name === "Active Cards" || name === "Cards");
-      const isIncomeSheet = (name === "RuPay Income" || name === "RuPay Charges");
-      const isVoucherSheet = !isCoreSheet && !isIncomeSheet && !SYSTEM_SHEET_NAMES.has(name);
-      const isVoucherSysSheet = (name === "\u26A1 Unassigned" || name === "Unassigned" || name === "Shared_Activity" || name === "Redeemed" || name === "New");
-
-      if (isCoreSheet && !needCore) continue;
-      if (isIncomeSheet && !needIncome) continue;
-      if ((isVoucherSheet || isVoucherSysSheet) && !needVouchers) continue;
-      if (!isCoreSheet && !isIncomeSheet && !isVoucherSheet && !isVoucherSysSheet) continue;
-
-      const rows = sheet.getDataRange().getValues();
-      if (rows.length <= 1) continue;
-
-      if (name === "\u26A1 Unassigned" || name === "Unassigned") {
-        for (let i = 1; i < rows.length; i++) {
-          if (!rows[i][0] && !rows[i][1]) continue;
-          const isDisp = rows[i].length > 9 ? (rows[i][9] !== false && String(rows[i][9]).toUpperCase() !== 'FALSE') : true;
-          let uCode = String(rows[i][1] || '').replace(/^'/, '').trim();
-          if (uCode.toUpperCase() === 'PENDING') uCode = 'Pending';
-          const uEntry = {
-            brand: "Unassigned",
-            bookingId: String(rows[i][0] || '').replace(/^'/, ''),
-            code: uCode,
-            pin: rows[i][2] && String(rows[i][2]).trim() !== '' && String(rows[i][2]).trim() !== 'null' ? String(rows[i][2]).trim() : null,
-            amount: Number(rows[i][3]) || 0,
-            dateOfIssue: rows[i][4] ? String(rows[i][4]) : '',
-            account: rows[i][5] ? String(rows[i][5]) : '',
-            card: rows[i][6] ? String(rows[i][6]) : '',
-            status: rows[i][7] ? String(rows[i][7]) : 'PENDING',
-            timestampIST: rows[i][8] ? String(rows[i][8]) : null,
-            displayInUI: isDisp
-          };
-          result.unassigned.push(uEntry);
-          result.vouchers.push(uEntry);
-        }
-      } else if (name === "\u23F1 Cooldowns" || name === "Cooldowns") {
-        for (let i = 1; i < rows.length; i++) {
-          if (!rows[i][0] || String(rows[i][0]).trim() === "") continue;
-          result.cooldowns.push({
-            account: String(rows[i][0] || ''),
-            lastRedeemed: rows[i][1] ? String(rows[i][1]) : '',
-            status: rows[i][2] ? String(rows[i][2]) : 'READY',
-            lastUpdated: rows[i][3] ? String(rows[i][3]) : ''
-          });
-        }
-      } else if (name === "Active Cards") {
-        for (let i = 1; i < rows.length; i++) {
-          if (!rows[i][4] || String(rows[i][4]).trim() === "") continue;
-          let expStr = rows[i][5];
-          if (expStr instanceof Date) {
-            expStr = Utilities.formatDate(expStr, "GMT+05:30", "MM/yy");
-          } else {
-            expStr = String(expStr || '').replace(/^'/, '').trim();
-          }
-          result.cards.push({
-            bank: String(rows[i][0] || '').trim(),
-            type: String(rows[i][1] || 'Debit').trim(),
-            name: String(rows[i][2] || '').trim(),
-            linkedAccount: String(rows[i][3] || 'NA').replace(/^'/, '').trim(),
-            cardNumber: String(rows[i][4] || '').replace(/['\s]/g, '').trim(),
-            expiry: expStr,
-            cvv: String(rows[i][6] || '').replace(/^'/, '').trim().padStart(3, '0'),
-            status: String(rows[i][7] || 'ACTIVE').trim().toUpperCase(),
-            notes: String(rows[i][8] || '').trim(),
-            benefits: {
-              Spa_Lakme: String(rows[i][9] || 'Not Applicable'),
-              Health_Thyrocare: String(rows[i][10] || 'Not Applicable'),
-              Amazon_Prime: String(rows[i][11] || 'Not Applicable'),
-              Cult_Live_90D: String(rows[i][12] || 'Not Applicable'),
-              Cult_Elite_1M: String(rows[i][13] || 'Not Applicable'),
-              Uber: String(rows[i][14] || 'Not Applicable'),
-              Myntra: String(rows[i][15] || 'Not Applicable'),
-              Decathlon: String(rows[i][16] || 'Not Applicable'),
-              Reliance_Digital: String(rows[i][17] || 'Not Applicable'),
-              BigBasket: String(rows[i][18] || 'Not Applicable'),
-              Apollo_Pharmacy: String(rows[i][19] || 'Not Applicable'),
-              Kalyan_Jewellers: String(rows[i][20] || 'Not Applicable'),
-              TaxSpanner: String(rows[i][21] || 'Not Applicable')
-            },
-            lastUpdated: String(rows[i][22] || '')
-          });
-        }
-      } else if (name === "Cards") {
-        // Fallback for legacy Cards sheet if Active Cards is not yet synced
-        if (result.cards.length === 0) {
-          for (let i = 1; i < rows.length; i++) {
-            if (!rows[i][0] || String(rows[i][0]).trim() === "") continue;
-            // Check if column 3 is Network (if rows[i].length >= 13) or BIN
-            const hasNetworkCol = rows[0] && rows[0][3] === "Network";
-            const netVal = hasNetworkCol ? String(rows[i][3] || 'RuPay') : (String(rows[i][5] || '').includes('Visa') ? 'Visa' : String(rows[i][5] || '').includes('Mastercard') ? 'Mastercard' : 'RuPay');
-            const binIdx = hasNetworkCol ? 4 : 3;
-            const last4Idx = hasNetworkCol ? 5 : 4;
-            const nickIdx = hasNetworkCol ? 6 : 5;
-            const statusIdx = hasNetworkCol ? 7 : 6;
-            const notesIdx = hasNetworkCol ? 11 : 10;
-            const updatedIdx = hasNetworkCol ? 12 : 11;
-
-            result.cards.push({
-              bank: String(rows[i][1] || ''),
-              type: String(rows[i][2] || ''),
-              network: netVal,
-              name: String(rows[i][nickIdx] || 'Card'),
-              linkedAccount: 'NA',
-              cardNumber: String(rows[i][binIdx] || '') + String(rows[i][last4Idx] || ''),
-              expiry: '10/33',
-              cvv: '000',
-              status: String(rows[i][statusIdx] || 'ACTIVE').toUpperCase(),
-              notes: rows[i][notesIdx] ? String(rows[i][notesIdx]) : '',
-              benefits: {},
-              lastUpdated: rows[i][updatedIdx] ? String(rows[i][updatedIdx]) : ''
-            });
-          }
-        }
-      } else if (name === "Shared_Activity") {
-        for (let i = 1; i < rows.length; i++) {
-          if (!rows[i][0] || String(rows[i][0]).trim() === "") continue;
-          const status = String(rows[i][5] || 'SHARED').trim().toUpperCase();
-          if (status === "DISMISSED") continue;
-          const isDisp = rows[i].length > 7 ? (rows[i][7] !== false && String(rows[i][7]).toUpperCase() !== 'FALSE') : true;
-          result.shared.push({
-            code: String(rows[i][0] || ''),
-            brand: String(rows[i][1] || ''),
-            amount: Number(rows[i][2]) || 0,
-            pin: rows[i][3] && String(rows[i][3]).trim() !== '' && String(rows[i][3]).trim() !== 'null' ? String(rows[i][3]).trim() : null,
-            sharedAt: String(rows[i][4] || ''),
-            status: status,
-            platform: String(rows[i][6] || 'WhatsApp'),
-            displayInUI: isDisp
-          });
-        }
-      } else if (name === "Redeemed") {
-        // Unified Redeemed Archive (Col 13: Display in UI)
-        for (let i = 1; i < rows.length; i++) {
-          if ((!rows[i][1] || String(rows[i][1]).trim() === '') && (!rows[i][2] || String(rows[i][2]).trim() === '')) continue;
-          const isDisp = rows[i].length > 12 ? (rows[i][12] !== false && String(rows[i][12]).toUpperCase() !== 'FALSE') : true;
-          let rAmount = Number(rows[i][4]) || 0;
-          const rBrandUpper = String(rows[i][0] || '').toUpperCase();
-          if (rBrandUpper.includes("SWIGGY")) rAmount = 1;
-          else if (rBrandUpper.includes("THYROCARE")) rAmount = 125;
-
-          result.redeemed.push({
-            brand: String(rows[i][0] || ''),
-            bookingId: String(rows[i][1] || '').replace(/^'/, ''),
-            code: String(rows[i][2] || '').replace(/^'/, ''),
-            pin: rows[i][3] && String(rows[i][3]).trim() !== '' && String(rows[i][3]).trim() !== 'null' ? String(rows[i][3]).trim() : null,
-            amount: rAmount,
-            dateOfIssue: rows[i][5] ? String(rows[i][5]) : '',
-            account: rows[i][6] ? String(rows[i][6]) : '',
-            card: rows[i][7] ? String(rows[i][7]) : '',
-            status: "REDEEMED",
-            redeemedTimestampIST: rows[i][9] ? String(rows[i][9]) : '',
-            originalTab: String(rows[i][10] || rows[i][0] || ''),
-            displayInUI: isDisp
-          });
-        }
-      } else if (name === "New") {
-        // Staging Feed from "New" Tab (parsed directly from already-fetched rows)
-        result.staging = parseStagingRows(rows);
-      } else if (name === "RuPay Income") {
-        for (let i = 1; i < rows.length; i++) {
-          const title = String(rows[i][0] || '').trim();
-          if (!title || title.toUpperCase() === 'TOTAL') continue;
-
-          let dateStr = rows[i][1];
-          if (dateStr instanceof Date) {
-            dateStr = Utilities.formatDate(dateStr, "GMT+05:30", "dd/MM/yy");
-          } else {
-            dateStr = String(dateStr || '').replace(/^'/, '').trim();
-          }
-
-          const priceVal = Number(rows[i][2]);
-          if (isNaN(priceVal) || priceVal === 0) continue;
-
-          const parsedInc = parseRuPayIncomeRow(rows[i]);
-          const comp = parseDateComponents(dateStr);
-          const yr = comp ? comp.year : new Date().getFullYear();
-          if (comp) {
-            dateStr = Utilities.formatString("%02d/%02d/%02d", comp.day, comp.month, comp.year % 100);
-          }
-
-          const entry = {
-            id: 'inc-' + i,
-            sheetRowIndex: i,
-            title: title,
-            date: dateStr,
-            price: Math.abs(priceVal),
-            buyer: parsedInc.buyer,
-            rupayAccountNumber: parsedInc.rupayAccountNumber,
-            rupayAccountEmail: parsedInc.rupayAccountEmail,
-            card: parsedInc.card,
-            comments: parsedInc.buyer,
-            account: parsedInc.account,
-            year: yr,
-            type: 'income'
-          };
-          result.income.ledger.push(entry);
-
-          result.income.allTime.gross += Math.abs(priceVal);
-          result.income.allTime.count++;
-
-          const yrKey = String(yr);
-          if (!result.income.byYear[yrKey]) {
-            result.income.byYear[yrKey] = { gross: 0, charges: 0, net: 0, count: 0 };
-          }
-          result.income.byYear[yrKey].gross += Math.abs(priceVal);
-          result.income.byYear[yrKey].count++;
-        }
-      } else if (name === "RuPay Charges") {
-        for (let i = 1; i < rows.length; i++) {
-          const title = String(rows[i][0] || '').trim();
-          if (!title || title.toUpperCase() === 'TOTAL') continue;
-
-          let dateStr = rows[i][1];
-          if (dateStr instanceof Date) {
-            dateStr = Utilities.formatDate(dateStr, "GMT+05:30", "dd/MM/yy");
-          } else {
-            dateStr = String(dateStr || '').replace(/^'/, '').trim();
-          }
-
-          const priceVal = Number(rows[i][2]);
-          if (isNaN(priceVal) || priceVal === 0) continue;
-
-          const comments = String(rows[i][3] || '').trim();
-          let account = String(rows[i][4] || '').trim();
-          if (!account && comments) {
-            const parsed = parseIncomeSale(comments);
-            if (parsed) account = parsed.card || parsed.account || '';
-          }
-
-          const comp = parseDateComponents(dateStr);
-          const yr = comp ? comp.year : new Date().getFullYear();
-          if (comp) {
-            dateStr = Utilities.formatString("%02d/%02d/%02d", comp.day, comp.month, comp.year % 100);
-          }
-
-          const chargeVal = -Math.abs(priceVal);
-          const entry = {
-            id: 'chg-' + i,
-            sheetRowIndex: i,
-            title: title,
-            date: dateStr,
-            price: chargeVal,
-            comments: comments,
-            account: account,
-            year: yr,
-            type: 'charge'
-          };
-          result.income.ledger.push(entry);
-
-          result.income.allTime.charges += Math.abs(chargeVal);
-          result.income.allTime.count++;
-
-          const yrKey = String(yr);
-          if (!result.income.byYear[yrKey]) {
-            result.income.byYear[yrKey] = { gross: 0, charges: 0, net: 0, count: 0 };
-          }
-          result.income.byYear[yrKey].charges += Math.abs(chargeVal);
-          result.income.byYear[yrKey].count++;
-        }
-      } else if (SYSTEM_SHEET_NAMES.has(name) || name === "Cards") {
-        // Dedicated non-voucher system tabs (Blocked Cards, Bank Accounts, Cards):
-        // Skip here so they NEVER leak into result.vouchers and do NOT inflate active card counts
-        continue;
-      } else {
-        // Uniform Brand Tabs (Col 10: Display in UI)
-        for (let i = 1; i < rows.length; i++) {
-          if ((!rows[i][0] || String(rows[i][0]).trim() === "") && (!rows[i][1] || String(rows[i][1]).trim() === "")) continue;
-          const isDisp = rows[i].length > 9 ? (rows[i][9] !== false && String(rows[i][9]).toUpperCase() !== 'FALSE') : true;
-          const brandNameUpper = String(name || '').toUpperCase();
-          let voucherAmount = Number(rows[i][3]) || 0;
-          if (brandNameUpper.includes("SWIGGY")) voucherAmount = 1;
-          else if (brandNameUpper.includes("THYROCARE")) voucherAmount = 125;
-
-          let vCode = String(rows[i][1] || rows[i][0] || '').replace(/^'/, '').trim();
-          if (vCode.toUpperCase() === 'PENDING') vCode = 'Pending';
-
-          result.vouchers.push({
-            brand: name,
-            bookingId: String(rows[i][0] || '').replace(/^'/, ''),
-            code: vCode,
-            pin: rows[i][2] && String(rows[i][2]).trim() !== '' && String(rows[i][2]).trim() !== 'null' ? String(rows[i][2]).trim() : null,
-            amount: voucherAmount,
-            dateOfIssue: rows[i][4] ? String(rows[i][4]) : '',
-            account: rows[i][5] ? String(rows[i][5]) : '',
-            card: rows[i][6] ? String(rows[i][6]) : '',
-            status: rows[i][7] ? String(rows[i][7]) : 'ACTIVE',
-            timestampIST: rows[i][8] ? String(rows[i][8]) : null,
-            displayInUI: isDisp
-          });
-        }
-      }
-    }
-
-    // Recompute income summary only when Income partition was rebuilt
-    if (needIncome) {
-      result.income.ledger.sort(function(a, b) {
-        const diff = parseDateToTimestamp(b.date) - parseDateToTimestamp(a.date);
-        if (diff !== 0) return diff;
-        return (b.sheetRowIndex || 0) - (a.sheetRowIndex || 0);
-      });
-      result.income.allTime.net = result.income.allTime.gross - result.income.allTime.charges;
-      for (const y in result.income.byYear) {
-        result.income.byYear[y].net = result.income.byYear[y].gross - result.income.byYear[y].charges;
-      }
-    }
-
-    if (needCore) {
+    let cachedIncomeParsed = cachedIncomeLegacy;
+    if (!needIncome && !cachedIncomeParsed && cachedIncomeRaw) {
       try {
-        const scriptProps = PropertiesService.getScriptProperties().getProperties();
-        result.systemStatus = {
-          lastEmailSyncTime: scriptProps.LAST_EMAIL_SYNC_TIME || null,
-          lastEmailSyncStatus: scriptProps.LAST_EMAIL_SYNC_STATUS || null,
-          lastEmailSyncCount: scriptProps.LAST_EMAIL_SYNC_COUNT || null
+        cachedIncomeParsed = {
+          allTime: cachedIncomeRaw.meta.allTime || { gross: 0, charges: 0, net: 0, count: 0 },
+          byYear: cachedIncomeRaw.meta.byYear || {},
+          ledger: JSON.parse(spliceJsonArrayChunks(cachedIncomeRaw.rawChunks))
         };
       } catch (_) {}
     }
 
-    // Store rebuilt partitions in CacheService with independent partition version tags (6-hour TTL)
-    result.version = versionInfo.version;
-    result.lastUpdated = versionInfo.lastUpdated;
-    try {
-      if (needCore || bypassCache) {
-        const partCore = JSON.stringify({
-          v: versionInfo.verCore,
-          sheetUrl: result.sheetUrl,
-          cooldowns: result.cooldowns,
-          cards: result.cards,
-          systemStatus: result.systemStatus
-        });
-        if (partCore.length < 95000) {
-          cache.put("CACHE_CORE", partCore, 21600);
-        } else {
-          cache.remove("CACHE_CORE");
+    let finalResult = null;
+    let cacheSafeCore = true, cacheSafeBanks = true, cacheSafeVouchers = true, cacheSafeIncome = true;
+    let finalVerInfo = versionInfo;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const preVer = readPartitionVersionsFast();
+      const fetched = fetchSheetsRowsWithFallback(function(name) {
+        const p = classifySheetPartition(name);
+        if (p === "CORE") return needCore;
+        if (p === "BANKS") return needBanks;
+        if (p === "INCOME") return needIncome;
+        if (p === "VOUCHERS_SYS" || p === "VOUCHERS_BRAND") return needVouchers;
+        return false;
+      }, null, forceSpreadsheetFallback);
+
+      const fetchedNames = new Set(fetched.items.map(it => it.name));
+      const missingCoreTab = needCore && !fetchedNames.has("\u23F1 Cooldowns") && !fetchedNames.has("Cooldowns");
+      const missingBankTab = needBanks && !fetchedNames.has("Bank Accounts");
+      if (missingCoreTab || missingBankTab) {
+        if (ensureSystemTabsExistLocked()) {
+          // Re-fetch newly initialized system tabs so empty arrays are never cached
+          const reFetched = fetchSheetsRowsWithFallback(function(name) {
+            const p = classifySheetPartition(name);
+            return (p === "CORE" && needCore) || (p === "BANKS" && needBanks) || (p === "INCOME" && needIncome) || ((p === "VOUCHERS_SYS" || p === "VOUCHERS_BRAND") && needVouchers);
+          }, null, true);
+          fetched.items = reFetched.items;
+          fetched.sheetUrl = reFetched.sheetUrl;
         }
       }
 
-      if (needVouchers || bypassCache) {
-        const voucherChunks = [];
-        let currentChunk = [];
-        for (let i = 0; i < result.vouchers.length; i++) {
-          currentChunk.push(result.vouchers[i]);
-          if (currentChunk.length >= 100 || (currentChunk.length % 10 === 0 && JSON.stringify(currentChunk).length > 80000)) {
-            voucherChunks.push(currentChunk);
-            currentChunk = [];
-          }
-        }
-        if (currentChunk.length > 0 || voucherChunks.length === 0) {
-          voucherChunks.push(currentChunk);
-        }
-
-        let chunksOk = true;
-        let storedChunksCount = 0;
-        for (let c = 0; c < voucherChunks.length; c++) {
-          const slice = voucherChunks[c];
-          const chunkJson = JSON.stringify(slice);
-          if (chunkJson.length < 95000) {
-            cache.put("CACHE_VOUCHERS_" + (storedChunksCount + 1), chunkJson, 21600);
-            storedChunksCount++;
-          } else if (slice.length > 1) {
-            const mid = Math.ceil(slice.length / 2);
-            const halfA = JSON.stringify(slice.slice(0, mid));
-            const halfB = JSON.stringify(slice.slice(mid));
-            if (halfA.length < 95000 && halfB.length < 95000) {
-              cache.put("CACHE_VOUCHERS_" + (storedChunksCount + 1), halfA, 21600);
-              storedChunksCount++;
-              cache.put("CACHE_VOUCHERS_" + (storedChunksCount + 1), halfB, 21600);
-              storedChunksCount++;
-            } else {
-              chunksOk = false;
-            }
-          } else {
-            chunksOk = false;
-          }
-        }
-        if (storedChunksCount < 50) {
-          const staleKeys = [];
-          for (let k = storedChunksCount + 1; k <= 50; k++) staleKeys.push("CACHE_VOUCHERS_" + k);
-          if (staleKeys.length) cache.removeAll(staleKeys);
-        }
-
-        let stagingOk = false;
-        const stagingRedeemed = JSON.stringify({
-          v: versionInfo.verVouchers,
-          staging: result.staging,
-          redeemed: result.redeemed,
-          shared: result.shared
-        });
-        if (stagingRedeemed.length < 95000) {
-          cache.put("CACHE_STAGING_REDEEMED", stagingRedeemed, 21600);
-          stagingOk = true;
-        } else {
-          cache.remove("CACHE_STAGING_REDEEMED");
-        }
-
-        if (chunksOk && stagingOk) {
-          const partMeta = JSON.stringify({
-            v: versionInfo.verVouchers,
-            numChunks: storedChunksCount,
-            total: result.vouchers.length,
-            version: versionInfo.version
-          });
-          cache.put("CACHE_VOUCHERS_META", partMeta, 21600);
-        } else {
-          cache.remove("CACHE_VOUCHERS_META");
-        }
+      const parsed = parseSheetsIntoResult(fetched.items, fetched.sheetUrl);
+      if (needIncome) finalizeIncomeSummary(parsed.income);
+      if (needCore) {
+        const sp = preVer.scriptProps || {};
+        parsed.systemStatus = {
+          lastEmailSyncTime: sp.LAST_EMAIL_SYNC_TIME || null,
+          lastEmailSyncStatus: sp.LAST_EMAIL_SYNC_STATUS || null,
+          lastEmailSyncCount: sp.LAST_EMAIL_SYNC_COUNT || null
+        };
       }
 
-      if (needIncome || bypassCache) {
-        const partIncome = JSON.stringify({
-          v: versionInfo.verIncome,
-          income: result.income
-        });
-        if (partIncome.length < 95000) {
-          cache.put("CACHE_INCOME", partIncome, 21600);
-        } else {
-          cache.remove("CACHE_INCOME");
-        }
+      const postVer = readPartitionVersionsFast();
+      cacheSafeCore = !needCore || (preVer.verCore === postVer.verCore);
+      cacheSafeBanks = !needBanks || (preVer.verBanks === postVer.verBanks);
+      cacheSafeVouchers = !needVouchers || (preVer.verVouchers === postVer.verVouchers);
+      cacheSafeIncome = !needIncome || (preVer.verIncome === postVer.verIncome);
+      finalVerInfo = postVer;
+
+      if ((!cacheSafeCore || !cacheSafeBanks || !cacheSafeVouchers || !cacheSafeIncome) && attempt === 0) {
+        continue;
       }
-    } catch (cErr) {
-      console.warn("CacheService store warning:", cErr.message);
+
+      const cachedUnassigned = !needVouchers ? (Array.isArray(cachedSRObj.unassigned) ? cachedSRObj.unassigned : cachedVouchersParsed.filter(v => v.brand === "Unassigned")) : [];
+      finalResult = {
+        sheetUrl: (needCore ? parsed.sheetUrl : (cachedCoreObj && cachedCoreObj.sheetUrl)) || parsed.sheetUrl,
+        unassigned: needVouchers ? parsed.unassigned : cachedUnassigned,
+        cooldowns: needCore ? parsed.cooldowns : (cachedCoreObj.cooldowns || []),
+        vouchers: needVouchers ? parsed.vouchers : cachedVouchersParsed,
+        redeemed: needVouchers ? parsed.redeemed : (cachedSRObj.redeemed || []),
+        cards: needCore ? parsed.cards : (cachedCoreObj.cards || []),
+        bankAccounts: needBanks ? parsed.bankAccounts : (cachedBanksObj.accounts || []),
+        staging: needVouchers ? parsed.staging : (cachedSRObj.staging || []),
+        income: needIncome ? parsed.income : (cachedIncomeParsed || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] }),
+        systemStatus: needCore ? parsed.systemStatus : (cachedCoreObj.systemStatus || {}),
+        version: postVer.version,
+        verCore: postVer.verCore,
+        verBanks: postVer.verBanks,
+        verVouchers: postVer.verVouchers,
+        verIncome: postVer.verIncome,
+        lastUpdated: postVer.lastUpdated,
+        source: fetched.source
+      };
+      break;
     }
 
-    return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    storePartitionCaches(cache, finalVerInfo, {
+      saveCore: (needCore || bypassCache) && cacheSafeCore,
+      saveBanks: (needBanks || bypassCache) && cacheSafeBanks,
+      saveVouchers: (needVouchers || bypassCache) && cacheSafeVouchers,
+      saveStagingRedeemed: (needVouchers || bypassCache) && cacheSafeVouchers,
+      saveIncome: (needIncome || bypassCache) && cacheSafeIncome
+    }, finalResult);
+
+    return ContentService.createTextOutput(JSON.stringify(finalResult)).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({
       error: "doGet error: " + err.message,
@@ -4602,7 +6053,6 @@ function doGet(e) {
       unassigned: [],
       redeemed: [],
       cards: [],
-      shared: [],
       staging: [],
       income: { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] }
     })).setMimeType(ContentService.MimeType.JSON);
@@ -4861,9 +6311,6 @@ function doPost(e) {
         UNDO_REDEEM: ['VOUCHERS'],
         ADD_MISC_VOUCHER: ['VOUCHERS'],
         DELETE_MISC_VOUCHER: ['VOUCHERS'],
-        LOG_SHARED: ['VOUCHERS'],
-        DISMISS_SHARED: ['VOUCHERS'],
-        RESTORE_DISMISSED_SHARED: ['VOUCHERS'],
         CLEAR_ACTIVITY: ['VOUCHERS'],
         CLEAR_REDEEMED: ['VOUCHERS'],
         RESTORE_CLEARED_ACTIVITY: ['VOUCHERS'],
@@ -4910,18 +6357,19 @@ function doPost(e) {
           const bIdUpper = bId.toUpperCase();
           const codeUpper = currentCode.toUpperCase();
 
-          // Dual-Identifier Matching: Match by Booking ID (Col 1) OR Code (Col 2)
-          if ((bIdUpper && targetIds.has(bIdUpper)) || (codeUpper && codeUpper !== 'PENDING' && codeUpper !== 'PENDING REVALIDATION' && codeUpper !== 'REVALIDATED' && codeUpper !== '-' && targetIds.has(codeUpper))) {
+          // Dual-Identifier Matching: Match by Booking ID (Col 1) OR non-placeholder Code (Col 2)
+          if ((bIdUpper && targetIds.has(bIdUpper)) || (!isPlaceholderVoucherCode(codeUpper) && targetIds.has(codeUpper))) {
             const currentStatus = String(row[7] || '').trim().toUpperCase();
             const targetBrand = String(row[10] || 'Unassigned').trim();
+            const isITC = extractBrand(targetBrand, "") === "ITC" || targetBrand.toUpperCase() === "ITC";
 
-            // HARD CONDITION GUARD: Only fulfilled (ACTIVE, real code) vouchers can be approved!
-            if (currentStatus !== 'ACTIVE' || currentCode.toUpperCase() === 'PENDING' || currentCode === 'Pending revalidation' || currentStatus === 'PENDING_REVALIDATION' || !currentCode) {
+            // HARD CONDITION GUARD: Only fulfilled (ACTIVE, real code OR code-less ITC redemption) vouchers can be approved!
+            if (currentStatus !== 'ACTIVE' || (!isITC && isPlaceholderVoucherCode(currentCode))) {
               return ContentService.createTextOutput(JSON.stringify({
                 error: `Cannot approve unfulfilled voucher ${bId || currentCode}. Code must arrive before approval.`
               })).setMimeType(ContentService.MimeType.JSON);
             }
-            validatedRows.push({ r: r, row: row, bId: bId, bIdUpper: bIdUpper, currentCode: currentCode, codeUpper: codeUpper, targetBrand: targetBrand });
+            validatedRows.push({ r: r, row: row, bId: bId, bIdUpper: bIdUpper, currentCode: currentCode, codeUpper: codeUpper, targetBrand: isITC ? "ITC" : targetBrand });
           }
         }
 
@@ -4931,8 +6379,7 @@ function doPost(e) {
           // Target Brand Sheet
           const brandSheet = getTargetBrandSheet(ss, targetBrand);
 
-          // IDEMPOTENCY CHECK (Hierarchical: Primary RUPS Booking ID, Fallback Voucher Code):
-          // Check if this Booking ID or Code already exists in the destination Brand tab
+          // IDEMPOTENCY CHECK (Hierarchical: Primary RUPS Booking ID, Fallback Unique Non-Placeholder Code):
           let existingBrandRowIndex = -1;
           const brandVals = brandSheet.getDataRange().getValues();
           for (let b = 1; b < brandVals.length; b++) {
@@ -4940,7 +6387,7 @@ function doPost(e) {
             const existingCode = String(brandVals[b][1] || '').replace(/^'/, '').trim().toUpperCase();
             const hasRups = bIdUpper && bIdUpper.startsWith('RUPS-');
             const bidMatch = hasRups && (existingBid === bIdUpper);
-            const codeMatch = (!hasRups || !existingBid.startsWith('RUPS-')) && codeUpper && codeUpper !== 'PENDING' && codeUpper !== '-' && (existingCode === codeUpper);
+            const codeMatch = (!hasRups || !existingBid.startsWith('RUPS-')) && !isPlaceholderVoucherCode(codeUpper) && (existingCode === codeUpper);
             if (bidMatch || codeMatch) {
               existingBrandRowIndex = b + 1;
               break;
@@ -4956,7 +6403,8 @@ function doPost(e) {
             // Not yet in brand tab: Append clean row
             const targetBrandUpper = String(targetBrand || '').toUpperCase();
             let approvedAmount = row[3] || 500;
-            if (targetBrandUpper.includes("SWIGGY")) approvedAmount = 1;
+            if (targetBrandUpper === "ITC") approvedAmount = "";
+            else if (targetBrandUpper.includes("SWIGGY")) approvedAmount = 1;
             else if (targetBrandUpper.includes("THYROCARE")) approvedAmount = 125;
 
             const cleanBid = String(row[0] || '').trim().replace(/^'/, '');
@@ -4972,7 +6420,7 @@ function doPost(e) {
               row[6] || "Unassigned", // Card
               "ACTIVE", // Status
               row[8] || formatISTTimestamp(new Date()), // Appended Timestamp (IST)
-              row[9] !== false && String(row[9]).toLowerCase() !== 'false' // Display in UI
+              true // Display in UI: approved items always become visible in target Brand Tab
             ];
             appendCleanDataRow(brandSheet, brandRow);
           }
@@ -5129,7 +6577,7 @@ function doPost(e) {
         const b = String(rVals[r][1] || '').trim().replace(/^'/, '').toUpperCase(); // Col 2: Booking ID
         const c = String(rVals[r][2] || '').trim().replace(/^'/, '').toUpperCase(); // Col 3: Code
         if (b && b !== '-' && !b.startsWith('#')) existingRedeemedBookings.add(b);
-        if (c && c !== '-' && c !== 'PENDING') existingRedeemedCodes.add(c);
+        if (!isPlaceholderVoucherCode(c)) existingRedeemedCodes.add(c);
       }
 
       const moved = [];
@@ -5141,7 +6589,7 @@ function doPost(e) {
         const cUpper = String(it.code || '').replace(/^'/, '').trim().toUpperCase();
         const hasRupsBid = bUpper.startsWith('RUPS-');
         const isAlreadyRedeemedByBid = hasRupsBid && existingRedeemedBookings.has(bUpper);
-        const isAlreadyRedeemedByCode = cUpper && cUpper !== '-' && cUpper !== 'PENDING' && existingRedeemedCodes.has(cUpper);
+        const isAlreadyRedeemedByCode = !isPlaceholderVoucherCode(cUpper) && existingRedeemedCodes.has(cUpper);
 
         if (isAlreadyRedeemedByBid || isAlreadyRedeemedByCode) {
           moved.push({ bookingId: it.bookingId, code: it.code, brand: it.brand, alreadyRedeemed: true });
@@ -5211,16 +6659,16 @@ function doPost(e) {
 
           const rowsToDelete = [];
           const targetBidSet = new Set(sheetItems.map(it => String(it.bookingId || '').replace(/^'/, '').trim().toUpperCase()).filter(b => b && b !== '-' && !b.startsWith('#')));
-          const targetCodeSet = new Set(sheetItems.map(it => String(it.code || '').replace(/^'/, '').trim().toUpperCase()).filter(c => c && c !== '-' && c !== 'PENDING'));
+          const targetCodeSet = new Set(sheetItems.map(it => String(it.code || '').replace(/^'/, '').trim().toUpperCase()).filter(c => !isPlaceholderVoucherCode(c)));
 
           for (let i = 1; i < vals.length; i++) {
             const rowBid = String(vals[i][0] || '').replace(/^'/, '').trim().toUpperCase();
             const rowCode = String(vals[i][1] || '').replace(/^'/, '').trim().toUpperCase();
 
-            // Hierarchical matching: Primary RUPS Booking ID, Fallback Voucher Code
+            // Hierarchical matching: Primary RUPS Booking ID, Fallback unique Non-Placeholder Code
             const hasRupsBid = rowBid.startsWith('RUPS-');
             const isBidMatch = hasRupsBid && targetBidSet.has(rowBid);
-            const isCodeMatch = rowCode && rowCode !== '-' && rowCode !== 'PENDING' && targetCodeSet.has(rowCode);
+            const isCodeMatch = !isPlaceholderVoucherCode(rowCode) && targetCodeSet.has(rowCode);
 
             if (isBidMatch || isCodeMatch) {
               const bVal = String(vals[i][0] || '').replace(/^'/, '').trim();
@@ -5231,7 +6679,7 @@ function doPost(e) {
               // Append to Redeemed if not already present in Redeemed (Hierarchical check)
               const hasRupsVal = bValUpper.startsWith('RUPS-');
               const alreadyInRedeemed = (hasRupsVal && existingRedeemedBookings.has(bValUpper)) ||
-                                        (cValUpper && cValUpper !== '-' && cValUpper !== 'PENDING' && existingRedeemedCodes.has(cValUpper));
+                                        (!isPlaceholderVoucherCode(cValUpper) && existingRedeemedCodes.has(cValUpper));
 
               if (!alreadyInRedeemed) {
                 const rawCleanBid = bVal;
@@ -5254,7 +6702,7 @@ function doPost(e) {
                 ];
                 appendCleanDataRow(rSheet, redeemedRow);
                 if (hasRupsVal) existingRedeemedBookings.add(bValUpper);
-                if (cValUpper && cValUpper !== '-' && cValUpper !== 'PENDING') existingRedeemedCodes.add(cValUpper);
+                if (!isPlaceholderVoucherCode(cValUpper)) existingRedeemedCodes.add(cValUpper);
               }
 
               rowsToDelete.push(i + 1);
@@ -5274,13 +6722,13 @@ function doPost(e) {
         // RESILIENT SECONDARY PASS: If any itemsToSearch were not found in their primary sheet,
         // scan ALL remaining non-system brand sheets so no voucher is ever dropped.
         const movedBidSet = new Set(moved.map(m => (m.bookingId || '').trim().toUpperCase()).filter(b => b && b.startsWith('RUPS-')));
-        const movedCodeSet = new Set(moved.map(m => (m.code || '').trim().toUpperCase()).filter(c => c && c !== '-' && c !== 'PENDING'));
+        const movedCodeSet = new Set(moved.map(m => (m.code || '').trim().toUpperCase()).filter(c => !isPlaceholderVoucherCode(c)));
 
         const remainingItems = itemsToSearch.filter(it => {
           const bUpper = (it.bookingId || '').trim().toUpperCase();
           const cUpper = (it.code || '').trim().toUpperCase();
           const bidMoved = bUpper && bUpper.startsWith('RUPS-') && movedBidSet.has(bUpper);
-          const codeMoved = cUpper && cUpper !== '-' && cUpper !== 'PENDING' && movedCodeSet.has(cUpper);
+          const codeMoved = !isPlaceholderVoucherCode(cUpper) && movedCodeSet.has(cUpper);
           return !bidMoved && !codeMoved;
         });
 
@@ -5295,7 +6743,7 @@ function doPost(e) {
             if (vals.length <= 1) continue;
 
             const remBidSet = new Set(remainingItems.map(it => String(it.bookingId || '').replace(/^'/, '').trim().toUpperCase()).filter(b => b && b !== '-' && !b.startsWith('#')));
-            const remCodeSet = new Set(remainingItems.map(it => String(it.code || '').replace(/^'/, '').trim().toUpperCase()).filter(c => c && c !== '-' && c !== 'PENDING'));
+            const remCodeSet = new Set(remainingItems.map(it => String(it.code || '').replace(/^'/, '').trim().toUpperCase()).filter(c => !isPlaceholderVoucherCode(c)));
             const rowsToDelete = [];
 
             for (let i = 1; i < vals.length; i++) {
@@ -5303,7 +6751,7 @@ function doPost(e) {
               const rowCode = String(vals[i][1] || '').replace(/^'/, '').trim().toUpperCase();
               const hasRupsBid = rowBid.startsWith('RUPS-');
               const isBidMatch = hasRupsBid && remBidSet.has(rowBid);
-              const isCodeMatch = rowCode && rowCode !== '-' && rowCode !== 'PENDING' && remCodeSet.has(rowCode);
+              const isCodeMatch = !isPlaceholderVoucherCode(rowCode) && remCodeSet.has(rowCode);
 
               if (isBidMatch || isCodeMatch) {
                 const bVal = String(vals[i][0] || '').replace(/^'/, '').trim();
@@ -5313,7 +6761,7 @@ function doPost(e) {
 
                 const hasRupsVal = bValUpper.startsWith('RUPS-');
                 const alreadyInRedeemed = (hasRupsVal && existingRedeemedBookings.has(bValUpper)) ||
-                                          (cValUpper && cValUpper !== '-' && cValUpper !== 'PENDING' && existingRedeemedCodes.has(cValUpper));
+                                          (!isPlaceholderVoucherCode(cValUpper) && existingRedeemedCodes.has(cValUpper));
 
                 if (!alreadyInRedeemed) {
                   const rawCleanBid = bVal;
@@ -5336,13 +6784,13 @@ function doPost(e) {
                   ];
                   appendCleanDataRow(rSheet, redeemedRow);
                   if (hasRupsVal) existingRedeemedBookings.add(bValUpper);
-                  if (cValUpper && cValUpper !== '-' && cValUpper !== 'PENDING') existingRedeemedCodes.add(cValUpper);
+                  if (!isPlaceholderVoucherCode(cValUpper)) existingRedeemedCodes.add(cValUpper);
                 }
 
                 rowsToDelete.push(i + 1);
                 moved.push({ bookingId: bVal, code: cVal, brand: sName });
                 if (hasRupsVal) movedBidSet.add(bValUpper);
-                if (cValUpper && cValUpper !== '-' && cValUpper !== 'PENDING') movedCodeSet.add(cValUpper);
+                if (!isPlaceholderVoucherCode(cValUpper)) movedCodeSet.add(cValUpper);
               }
             }
 
@@ -5358,20 +6806,6 @@ function doPost(e) {
 
       // Force atomic persistence
       SpreadsheetApp.flush();
-
-      // Also update Shared_Activity status to REDEEMED for these codes
-      const sSheet = ss.getSheetByName("Shared_Activity");
-      if (sSheet && moved.length > 0) {
-        const movedCodesSet = new Set(moved.map(m => String(m.code || '').replace(/^'/, '').trim().toUpperCase()).filter(c => c && c !== '-' && c !== 'PENDING'));
-        const movedBidsSet = new Set(moved.map(m => String(m.bookingId || '').replace(/^'/, '').trim().toUpperCase()).filter(b => b && b !== '-' && !b.startsWith('#')));
-        const sRows = sSheet.getDataRange().getValues();
-        for (let i = 1; i < sRows.length; i++) {
-          const sCode = String(sRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
-          if (sCode && (movedCodesSet.has(sCode) || movedBidsSet.has(sCode))) {
-            sSheet.getRange(i + 1, 6).setValue("REDEEMED");
-          }
-        }
-      }
 
       if (moved.length > 0) {
         SpreadsheetApp.flush();
@@ -5416,7 +6850,7 @@ function doPost(e) {
         const rowBooking = String(rRows[i][1] || '').replace(/^'/, '').trim();
         const rowCodeUpper = rowCode.toUpperCase();
         const rowBookingUpper = rowBooking.toUpperCase();
-        const validCodeMatch = rowCodeUpper && rowCodeUpper !== '-' && rowCodeUpper !== 'PENDING' && rowCodeUpper !== 'PENDING REVALIDATION' && rowCodeUpper !== 'REVALIDATED' && codes.has(rowCodeUpper);
+        const validCodeMatch = !isPlaceholderVoucherCode(rowCodeUpper) && codes.has(rowCodeUpper);
         const validBidMatch = rowBookingUpper && (rowBookingUpper.startsWith('RUPS-') || !validCodeMatch) && codes.has(rowBookingUpper);
 
         if (validCodeMatch || (rowBookingUpper.startsWith('RUPS-') && codes.has(rowBookingUpper))) {
@@ -5443,7 +6877,7 @@ function doPost(e) {
               const nc = String(nVals[n][1] || '').trim().replace(/^'/, '').toUpperCase();
               const hasRupsBooking = rowBooking && rowBooking.toUpperCase().startsWith('RUPS-');
               const bidMatch = hasRupsBooking && nb === rowBooking.toUpperCase();
-              const codeMatch = (!hasRupsBooking || !nb.startsWith('RUPS-')) && rowCode && rowCode !== '-' && rowCode !== 'PENDING' && nc === rowCode.toUpperCase();
+              const codeMatch = (!hasRupsBooking || !nb.startsWith('RUPS-')) && !isPlaceholderVoucherCode(rowCode) && nc === rowCode.toUpperCase();
               if (bidMatch || codeMatch) {
                 existingNewRow = n + 1;
                 break;
@@ -5486,7 +6920,7 @@ function doPost(e) {
             const bCodeVal = String(bVals[b][1] || '').replace(/^'/, '').trim().toUpperCase();
             const hasRupsBooking = rowBooking && rowBooking.toUpperCase().startsWith('RUPS-');
             const bidMatch = hasRupsBooking && bIdVal === rowBooking.toUpperCase();
-            const codeMatch = (!hasRupsBooking || !bIdVal.startsWith('RUPS-')) && rowCode && rowCode !== '-' && rowCode !== 'PENDING' && bCodeVal === rowCode.toUpperCase();
+            const codeMatch = (!hasRupsBooking || !bIdVal.startsWith('RUPS-')) && !isPlaceholderVoucherCode(rowCode) && bCodeVal === rowCode.toUpperCase();
             if (bidMatch || codeMatch) {
               existingBrandRowIndex = b + 1;
               break;
@@ -5531,7 +6965,7 @@ function doPost(e) {
               for (let n = 1; n < nVals.length; n++) {
                 const nb = String(nVals[n][0] || '').trim().replace(/^'/, '').toUpperCase();
                 const nc = String(nVals[n][1] || '').trim().replace(/^'/, '').toUpperCase();
-                if ((cleanTarget && nb === cleanTarget) || (cleanTarget && cleanTarget !== '-' && cleanTarget !== 'PENDING' && nc === cleanTarget)) {
+                if ((cleanTarget && nb === cleanTarget) || (!isPlaceholderVoucherCode(cleanTarget) && nc === cleanTarget)) {
                   restored.push({ bookingId: cleanTarget, brand: "New", alreadyRestored: true });
                   break;
                 }
@@ -5546,20 +6980,6 @@ function doPost(e) {
         rowsToDeleteFromRedeemed.sort((a, b) => b - a);
         for (const rowIdx of rowsToDeleteFromRedeemed) {
           rSheet.deleteRow(rowIdx);
-        }
-      }
-
-      // Revert Shared_Activity status to DELIVERED for restored vouchers
-      const sSheet = ss.getSheetByName("Shared_Activity");
-      if (sSheet && restored.length > 0) {
-        const restoredCodesSet = new Set(restored.map(r => r.code).filter(Boolean).map(c => String(c).replace(/^'/, '').trim().toUpperCase()));
-        const restoredBidsSet = new Set(restored.map(r => r.bookingId).filter(Boolean).map(b => String(b).replace(/^'/, '').trim().toUpperCase()));
-        const sRows = sSheet.getDataRange().getValues();
-        for (let i = 1; i < sRows.length; i++) {
-          const sCode = String(sRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
-          if (restoredCodesSet.has(sCode) || restoredBidsSet.has(sCode)) {
-            sSheet.getRange(i + 1, 6).setValue("DELIVERED");
-          }
         }
       }
 
@@ -6257,7 +7677,7 @@ function doPost(e) {
           const rowCode = String(vals[i][codeColIdx] || "").replace(/^'/, '').trim();
           const rowBidUpper = rowBid.toUpperCase();
           const rowCodeUpper = rowCode.toUpperCase();
-          const codeMatch = rowCodeUpper && rowCodeUpper !== '-' && rowCodeUpper !== 'PENDING' && rowCodeUpper !== 'PENDING REVALIDATION' && rowCodeUpper !== 'REVALIDATED' && codes.has(rowCodeUpper);
+          const codeMatch = !isPlaceholderVoucherCode(rowCodeUpper) && codes.has(rowCodeUpper);
           const bidMatch = rowBidUpper && (rowBidUpper.startsWith('RUPS-') || !codeMatch) && rowBidUpper.startsWith('RUPS-') && codes.has(rowBidUpper);
           if (codeMatch || bidMatch) {
             sheet.getRange(i + 1, cardColNumber).setValue(cardTag);
@@ -6353,97 +7773,6 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 8. Log Shared Activity
-    if (data.action === "LOG_SHARED") {
-      const sSheet = getOrInitSharedActivitySheet(ss);
-      const items = Array.isArray(data.items) ? data.items : [{
-        code: data.code,
-        bookingId: data.bookingId,
-        brand: data.brand,
-        amount: data.amount,
-        pin: data.pin,
-        platform: data.platform
-      }];
-      const sRows = sSheet.getDataRange().getValues();
-      const rowByCodeUpper = {};
-      for (let i = 1; i < sRows.length; i++) {
-        const key = String(sRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
-        if (key && !rowByCodeUpper[key]) rowByCodeUpper[key] = i + 1;
-      }
-      const PLACEHOLDER_SHARED = new Set(['PENDING', 'PENDING REVALIDATION', 'PENDING_REVALIDATION', 'REVALIDATED', 'PROCESSING', '-']);
-      const logged = [];
-
-      items.forEach(item => {
-        const rawCode = String(item.code || '').replace(/^'/, '').trim();
-        const rawCodeUpper = rawCode.toUpperCase();
-        const isPlaceholder = !rawCode || PLACEHOLDER_SHARED.has(rawCodeUpper) || /^processing/i.test(rawCode);
-        const itemCode = !isPlaceholder ? rawCode : String(item.bookingId || item.code || '').replace(/^'/, '').trim();
-        if (!itemCode) return;
-        const cStr = String(itemCode).replace(/^'/, '').trim();
-        const cStrUpper = cStr.toUpperCase();
-        const foundIndex = rowByCodeUpper[cStrUpper] || -1;
-
-        const timeStr = formatISTTimestamp(new Date());
-        if (foundIndex > 0) {
-          sSheet.getRange(foundIndex, 5).setValue(timeStr);
-          sSheet.getRange(foundIndex, 6).setValue("SHARED");
-          if (item.platform) sSheet.getRange(foundIndex, 7).setValue(item.platform);
-          sSheet.getRange(foundIndex, 8).setValue(true);
-        } else {
-          const insertedIdx = appendCleanDataRow(sSheet, [
-            `'${cStr}`,
-            item.brand || 'Voucher',
-            item.amount || 0,
-            item.pin ? `'${item.pin}` : '',
-            timeStr,
-            "SHARED",
-            item.platform || "WhatsApp",
-            true
-          ]);
-          rowByCodeUpper[cStrUpper] = insertedIdx;
-        }
-        logged.push(cStr);
-      });
-
-      SpreadsheetApp.flush();
-      return ContentService.createTextOutput(JSON.stringify({
-        success: true,
-        action: "LOG_SHARED",
-        count: logged.length,
-        codes: logged
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // 9. Dismiss Shared Activity
-    if (data.action === "DISMISS_SHARED") {
-      const sSheet = getOrInitSharedActivitySheet(ss);
-      const rawCodes = data.codes || (data.code ? [data.code] : []);
-      const codes = new Set((Array.isArray(rawCodes) ? rawCodes : [rawCodes]).map(c => String(c).replace(/^'/, '').trim().toUpperCase()).filter(Boolean));
-      if (data.bookingId) codes.add(String(data.bookingId).replace(/^'/, '').trim().toUpperCase());
-      if (data.bookingIds && Array.isArray(data.bookingIds)) {
-        data.bookingIds.forEach(b => codes.add(String(b).replace(/^'/, '').trim().toUpperCase()));
-      }
-      const sRows = sSheet.getDataRange().getValues();
-      const dismissed = [];
-
-      for (let i = 1; i < sRows.length; i++) {
-        const rowCode = String(sRows[i][0] || '').replace(/^'/, '').trim();
-        const rowCodeUpper = rowCode.toUpperCase();
-        if (rowCodeUpper && codes.has(rowCodeUpper)) {
-          sSheet.getRange(i + 1, 6).setValue("DISMISSED");
-          sSheet.getRange(i + 1, 8).setValue(false); // Col 8: Display in UI = FALSE
-          dismissed.push(rowCode);
-        }
-      }
-
-      SpreadsheetApp.flush();
-      return ContentService.createTextOutput(JSON.stringify({
-        success: true,
-        action: "DISMISS_SHARED",
-        dismissed: dismissed
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-
     // 10. Reset 24-Hour Account Cooldown
     if (data.action === "RESET_COOLDOWN") {
       const cdSheet = getOrInitCooldownsSheet(ss);
@@ -6463,14 +7792,14 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 11. Clear Activity Log Items (sets Display in UI = FALSE in brand tabs or Shared_Activity)
+    // 11. Clear Activity Log Items (sets Display in UI = FALSE in "New" tab)
     if (data.action === "CLEAR_ACTIVITY") {
       const type = String(data.type || "INGESTED").toUpperCase();
       const rawCodes = data.codes || (data.code ? [data.code] : []);
       const codes = new Set(
         (Array.isArray(rawCodes) ? rawCodes : [rawCodes])
           .map(c => String(c).replace(/^'/, '').trim().toUpperCase())
-          .filter(c => c && c !== 'PENDING' && !/processing/i.test(c) && c !== '-' && !c.startsWith('#'))
+          .filter(c => !isPlaceholderVoucherCode(c) && !c.startsWith('#'))
       );
       if (data.bookingId) {
         const b = String(data.bookingId).replace(/^'/, '').trim().toUpperCase();
@@ -6489,53 +7818,20 @@ function doPost(e) {
       }
       const updated = [];
 
-      if (type === "SHARED") {
-        const sh = ss.getSheetByName("Shared_Activity");
-        if (sh) {
-          const vals = sh.getDataRange().getValues();
-          for (let i = 1; i < vals.length; i++) {
-            const rowCode = String(vals[i][0] || "").replace(/^'/, '').trim();
-            const rowCodeUpper = rowCode.toUpperCase();
-            if (rowCodeUpper && rowCodeUpper !== '-' && codes.has(rowCodeUpper)) {
-              sh.getRange(i + 1, 8).setValue(false); // Col 8: Display in UI
-              sh.getRange(i + 1, 6).setValue("DISMISSED");
-              updated.push(rowCode);
-            }
-          }
-        }
-      } else {
-        // INGESTED: Search in "New" Tab first, then Brand tabs
-        const newSheet = ss.getSheetByName("New");
-        if (newSheet) {
-          const vals = newSheet.getDataRange().getValues();
-          for (let i = 1; i < vals.length; i++) {
-            const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim();
-            const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim();
-            const rowBidUpper = rowBid.toUpperCase();
-            const rowCodeUpper = rowCode.toUpperCase();
-            const bidMatch = rowBidUpper && rowBidUpper !== '-' && !rowBidUpper.startsWith('#') && rowBidUpper.startsWith('RUPS-') && codes.has(rowBidUpper);
-            const codeMatch = rowCodeUpper && rowCodeUpper !== '-' && rowCodeUpper !== 'PENDING' && rowCodeUpper !== 'PENDING REVALIDATION' && rowCodeUpper !== 'REVALIDATED' && codes.has(rowCodeUpper);
-            if (bidMatch || codeMatch) {
-              newSheet.getRange(i + 1, 10).setValue(false); // Col 10: Display in UI
-              updated.push(rowBid || rowCode);
-            }
-          }
-        }
-        const sheets = ss.getSheets();
-        for (const sheet of sheets) {
-          if (!isScannableBrandSheet(sheet.getName())) continue;
-          const vals = sheet.getDataRange().getValues();
-          for (let i = 1; i < vals.length; i++) {
-            const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim();
-            const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim();
-            const rowBidUpper = rowBid.toUpperCase();
-            const rowCodeUpper = rowCode.toUpperCase();
-            const bidMatch = rowBidUpper && rowBidUpper !== '-' && !rowBidUpper.startsWith('#') && rowBidUpper.startsWith('RUPS-') && codes.has(rowBidUpper);
-            const codeMatch = rowCodeUpper && rowCodeUpper !== '-' && rowCodeUpper !== 'PENDING' && rowCodeUpper !== 'PENDING REVALIDATION' && rowCodeUpper !== 'REVALIDATED' && codes.has(rowCodeUpper);
-            if (bidMatch || codeMatch) {
-              sheet.getRange(i + 1, 10).setValue(false); // Col 10: Display in UI
-              updated.push(rowBid || rowCode);
-            }
+      // INGESTED: Scope strictly to "New" Tab (never hide Brand Tab rows)
+      const newSheet = ss.getSheetByName("New");
+      if (newSheet) {
+        const vals = newSheet.getDataRange().getValues();
+        for (let i = 1; i < vals.length; i++) {
+          const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim();
+          const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim();
+          const rowBidUpper = rowBid.toUpperCase();
+          const rowCodeUpper = rowCode.toUpperCase();
+          const bidMatch = rowBidUpper && rowBidUpper !== '-' && !rowBidUpper.startsWith('#') && rowBidUpper.startsWith('RUPS-') && codes.has(rowBidUpper);
+          const codeMatch = !isPlaceholderVoucherCode(rowCodeUpper) && codes.has(rowCodeUpper);
+          if (bidMatch || codeMatch) {
+            newSheet.getRange(i + 1, 10).setValue(false); // Col 10: Display in UI
+            updated.push(rowBid || rowCode);
           }
         }
       }
@@ -6573,7 +7869,7 @@ function doPost(e) {
           const rowCode = String(vals[i][2] || "").replace(/^'/, '').trim();
           const rowBidUpper = rowBid.toUpperCase();
           const rowCodeUpper = rowCode.toUpperCase();
-          const validCodeMatch = rowCodeUpper && rowCodeUpper !== '-' && rowCodeUpper !== 'PENDING' && codes.has(rowCodeUpper);
+          const validCodeMatch = !isPlaceholderVoucherCode(rowCodeUpper) && codes.has(rowCodeUpper);
           const validBidMatch = rowBidUpper && rowBidUpper.startsWith('RUPS-') && codes.has(rowBidUpper);
           if (validCodeMatch || validBidMatch) {
             rSheet.getRange(i + 1, 13).setValue(false); // Col 13: Display in UI
@@ -6591,14 +7887,14 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 11B. Restore Cleared Activity Log Items (sets Display in UI = TRUE in brand tabs, New tab, or Shared_Activity)
+    // 11B. Restore Cleared Activity Log Items (sets Display in UI = TRUE in "New" or brand tabs)
     if (data.action === "RESTORE_CLEARED_ACTIVITY") {
       const type = String(data.type || "INGESTED").toUpperCase();
       const rawCodes = data.codes || (data.code ? [data.code] : []);
       const codes = new Set(
         (Array.isArray(rawCodes) ? rawCodes : [rawCodes])
           .map(c => String(c).replace(/^'/, '').trim().toUpperCase())
-          .filter(c => c && c !== 'PENDING' && !/processing/i.test(c) && c !== '-' && !c.startsWith('#'))
+          .filter(c => !isPlaceholderVoucherCode(c) && !c.startsWith('#'))
       );
       if (data.bookingId) {
         const b = String(data.bookingId).replace(/^'/, '').trim().toUpperCase();
@@ -6612,48 +7908,33 @@ function doPost(e) {
       }
       const restored = [];
 
-      if (type === "SHARED") {
-        const sh = ss.getSheetByName("Shared_Activity");
-        if (sh) {
-          const vals = sh.getDataRange().getValues();
-          for (let i = 1; i < vals.length; i++) {
-            const rowCode = String(vals[i][0] || "").replace(/^'/, '').trim().toUpperCase();
-            if (rowCode && rowCode !== '-' && codes.has(rowCode)) {
-              sh.getRange(i + 1, 8).setValue(true); // Col 8: Display in UI = TRUE
-              sh.getRange(i + 1, 6).setValue("DELIVERED");
-              restored.push(rowCode);
-            }
+      // INGESTED: "New" tab and Brand tabs
+      const newSheet = ss.getSheetByName("New");
+      if (newSheet) {
+        const vals = newSheet.getDataRange().getValues();
+        for (let i = 1; i < vals.length; i++) {
+          const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim().toUpperCase();
+          const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim().toUpperCase();
+          const bidMatch = rowBid && rowBid !== '-' && !rowBid.startsWith('#') && rowBid.startsWith('RUPS-') && codes.has(rowBid);
+          const codeMatch = !isPlaceholderVoucherCode(rowCode) && codes.has(rowCode);
+          if (bidMatch || codeMatch) {
+            newSheet.getRange(i + 1, 10).setValue(true); // Col 10: Display in UI = TRUE
+            restored.push(rowBid || rowCode);
           }
         }
-      } else {
-        // INGESTED: "New" tab and Brand tabs
-        const newSheet = ss.getSheetByName("New");
-        if (newSheet) {
-          const vals = newSheet.getDataRange().getValues();
-          for (let i = 1; i < vals.length; i++) {
-            const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim().toUpperCase();
-            const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim().toUpperCase();
-            const bidMatch = rowBid && rowBid !== '-' && !rowBid.startsWith('#') && rowBid.startsWith('RUPS-') && codes.has(rowBid);
-            const codeMatch = rowCode && rowCode !== '-' && rowCode !== 'PENDING' && rowCode !== 'PENDING REVALIDATION' && rowCode !== 'REVALIDATED' && codes.has(rowCode);
-            if (bidMatch || codeMatch) {
-              newSheet.getRange(i + 1, 10).setValue(true); // Col 10: Display in UI = TRUE
-              restored.push(rowBid || rowCode);
-            }
-          }
-        }
-        const sheets = ss.getSheets();
-        for (const sheet of sheets) {
-          if (!isScannableBrandSheet(sheet.getName())) continue;
-          const vals = sheet.getDataRange().getValues();
-          for (let i = 1; i < vals.length; i++) {
-            const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim().toUpperCase();
-            const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim().toUpperCase();
-            const bidMatch = rowBid && rowBid !== '-' && !rowBid.startsWith('#') && rowBid.startsWith('RUPS-') && codes.has(rowBid);
-            const codeMatch = rowCode && rowCode !== '-' && rowCode !== 'PENDING' && rowCode !== 'PENDING REVALIDATION' && rowCode !== 'REVALIDATED' && codes.has(rowCode);
-            if (bidMatch || codeMatch) {
-              sheet.getRange(i + 1, 10).setValue(true); // Col 10: Display in UI = TRUE
-              restored.push(rowBid || rowCode);
-            }
+      }
+      const sheets = ss.getSheets();
+      for (const sheet of sheets) {
+        if (!isScannableBrandSheet(sheet.getName())) continue;
+        const vals = sheet.getDataRange().getValues();
+        for (let i = 1; i < vals.length; i++) {
+          const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim().toUpperCase();
+          const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim().toUpperCase();
+          const bidMatch = rowBid && rowBid !== '-' && !rowBid.startsWith('#') && rowBid.startsWith('RUPS-') && codes.has(rowBid);
+          const codeMatch = !isPlaceholderVoucherCode(rowCode) && codes.has(rowCode);
+          if (bidMatch || codeMatch) {
+            sheet.getRange(i + 1, 10).setValue(true); // Col 10: Display in UI = TRUE
+            restored.push(rowBid || rowCode);
           }
         }
       }
@@ -6683,7 +7964,7 @@ function doPost(e) {
         for (let i = 1; i < vals.length; i++) {
           const rowBid = String(vals[i][1] || "").replace(/^'/, '').trim().toUpperCase();
           const rowCode = String(vals[i][2] || "").replace(/^'/, '').trim().toUpperCase();
-          const validCodeMatch = rowCode && rowCode !== '-' && rowCode !== 'PENDING' && codes.has(rowCode);
+          const validCodeMatch = !isPlaceholderVoucherCode(rowCode) && codes.has(rowCode);
           const validBidMatch = rowBid && rowBid.startsWith('RUPS-') && codes.has(rowBid);
           if (validCodeMatch || validBidMatch) {
             rSheet.getRange(i + 1, 13).setValue(true); // Col 13: Display in UI = TRUE
@@ -6737,7 +8018,7 @@ function doPost(e) {
       if (dateStr && !comp) {
         return ContentService.createTextOutput(JSON.stringify({
           error: "Invalid date format. Expected DD/MM/YY.",
-          action: "RECORD_INCOME_ENTRY"
+          action: "MARK_VOUCHER_AS_SOLD"
         })).setMimeType(ContentService.MimeType.JSON);
       }
       const dateMs = comp ? new Date(comp.year, comp.month - 1, comp.day).getTime() : 0;
@@ -6821,7 +8102,7 @@ function doPost(e) {
           const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim().toUpperCase();
           const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim().toUpperCase();
           const matchBid = rowBid && targetBids.has(rowBid);
-          const matchCode = rowCode && rowCode !== '-' && rowCode !== 'PENDING' && rowCode !== 'PENDING REVALIDATION' && rowCode !== 'REVALIDATED' && targetBids.has(rowCode);
+          const matchCode = !isPlaceholderVoucherCode(rowCode) && targetBids.has(rowCode);
           if (matchBid || matchCode) {
             nSheet.getRange(i + 1, 10).setValue(false); // Col 10: Display in UI = FALSE
             dismissed.push(rowBid || rowCode);
@@ -6854,7 +8135,7 @@ function doPost(e) {
           const rowBid = String(vals[i][0] || "").replace(/^'/, '').trim().toUpperCase();
           const rowCode = String(vals[i][1] || "").replace(/^'/, '').trim().toUpperCase();
           const matchBid = rowBid && targetBids.has(rowBid);
-          const matchCode = rowCode && rowCode !== '-' && rowCode !== 'PENDING' && rowCode !== 'PENDING REVALIDATION' && rowCode !== 'REVALIDATED' && targetBids.has(rowCode);
+          const matchCode = !isPlaceholderVoucherCode(rowCode) && targetBids.has(rowCode);
           if (matchBid || matchCode) {
             nSheet.getRange(i + 1, 10).setValue(true); // Col 10: Display in UI = TRUE
             restored.push(rowBid || rowCode);
@@ -6867,35 +8148,6 @@ function doPost(e) {
         action: "RESTORE_DISMISSED_STAGING",
         restoredCount: restored.length,
         restoredBids: restored
-      })).setMimeType(ContentService.MimeType.JSON);
-    }
-
-    // 9B. Restore Dismissed Shared Activity (sets Display in UI = TRUE in Shared_Activity tab)
-    if (data.action === "RESTORE_DISMISSED_SHARED") {
-      const sSheet = getOrInitSharedActivitySheet(ss);
-      const rawCodes = data.codes || (data.code ? [data.code] : []);
-      const codes = new Set((Array.isArray(rawCodes) ? rawCodes : [rawCodes]).map(c => String(c).replace(/^'/, '').trim().toUpperCase()).filter(Boolean));
-      if (data.bookingId) codes.add(String(data.bookingId).replace(/^'/, '').trim().toUpperCase());
-      if (data.bookingIds && Array.isArray(data.bookingIds)) {
-        data.bookingIds.forEach(b => codes.add(String(b).replace(/^'/, '').trim().toUpperCase()));
-      }
-      const restored = [];
-      if (sSheet && codes.size > 0) {
-        const sRows = sSheet.getDataRange().getValues();
-        for (let i = 1; i < sRows.length; i++) {
-          const rowCode = String(sRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
-          if (rowCode && codes.has(rowCode)) {
-            sSheet.getRange(i + 1, 6).setValue("DELIVERED");
-            sSheet.getRange(i + 1, 8).setValue(true); // Col 8: Display in UI = TRUE
-            restored.push(rowCode);
-          }
-        }
-      }
-      SpreadsheetApp.flush();
-      return ContentService.createTextOutput(JSON.stringify({
-        success: true,
-        action: "RESTORE_DISMISSED_SHARED",
-        restored: restored
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -6938,7 +8190,7 @@ function doPost(e) {
       if (dateStr && !comp) {
         return ContentService.createTextOutput(JSON.stringify({
           error: "Invalid date format. Expected DD/MM/YY.",
-          action: "RECORD_INCOME_ENTRY"
+          action: "MARK_VOUCHER_AS_SOLD"
         })).setMimeType(ContentService.MimeType.JSON);
       }
       const dateMs = comp ? new Date(comp.year, comp.month - 1, comp.day).getTime() : 0;
@@ -6976,7 +8228,8 @@ function doPost(e) {
       let finalBid = rawBid;
       let finalCode = rawCode;
       let finalPin = rawPin;
-      let finalAmount = Number(data.amount) || 500;
+      const isITCBrand = targetBrand.toUpperCase() === "ITC";
+      let finalAmount = isITCBrand ? 0 : (Number(data.amount) || 500);
       let finalDateOfIssue = String(data.dateOfIssue || '');
       let finalAccount = String(data.account || '');
       let finalCard = String(data.card || 'Unassigned');
@@ -6994,7 +8247,7 @@ function doPost(e) {
             const rowBid = String(nRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
             const rowCode = String(nRows[i][1] || '').replace(/^'/, '').trim().toUpperCase();
             const matchBid = targetBidUpper && (rowBid === targetBidUpper || (rowBid.startsWith("RUPS-") && targetBidUpper.includes(rowBid)) || (targetBidUpper.startsWith("RUPS-") && rowBid.includes(targetBidUpper)));
-            const matchCode = targetCodeUpper && targetCodeUpper !== 'PENDING' && targetCodeUpper !== '-' && rowCode === targetCodeUpper;
+            const matchCode = !isPlaceholderVoucherCode(targetCodeUpper) && rowCode === targetCodeUpper;
             if (matchBid || matchCode) {
               finalBid = String(nRows[i][0] || finalBid);
               finalCode = String(nRows[i][1] || finalCode);
@@ -7030,7 +8283,7 @@ function doPost(e) {
             const rowBid = String(bRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
             const rowCode = String(bRows[i][1] || '').replace(/^'/, '').trim().toUpperCase();
             const matchBid = targetBidUpper && (rowBid === targetBidUpper || (rowBid.startsWith("RUPS-") && targetBidUpper.includes(rowBid)) || (targetBidUpper.startsWith("RUPS-") && rowBid.includes(targetBidUpper)));
-            const matchCode = targetCodeUpper && targetCodeUpper !== 'PENDING' && targetCodeUpper !== '-' && rowCode === targetCodeUpper;
+            const matchCode = !isPlaceholderVoucherCode(targetCodeUpper) && rowCode === targetCodeUpper;
             if (matchBid || matchCode) {
               finalBid = String(bRows[i][0] || finalBid);
               finalCode = String(bRows[i][1] || finalCode);
@@ -7059,7 +8312,7 @@ function doPost(e) {
               const rowBid = String(bRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
               const rowCode = String(bRows[i][1] || '').replace(/^'/, '').trim().toUpperCase();
               const matchBid = targetBidUpper && (rowBid === targetBidUpper || (rowBid.startsWith("RUPS-") && targetBidUpper.includes(rowBid)) || (targetBidUpper.startsWith("RUPS-") && rowBid.includes(targetBidUpper)));
-              const matchCode = targetCodeUpper && targetCodeUpper !== 'PENDING' && targetCodeUpper !== '-' && rowCode === targetCodeUpper;
+              const matchCode = !isPlaceholderVoucherCode(targetCodeUpper) && rowCode === targetCodeUpper;
               if (matchBid || matchCode) {
                 finalBid = String(bRows[i][0] || finalBid);
                 finalCode = String(bRows[i][1] || finalCode);
@@ -7093,7 +8346,7 @@ function doPost(e) {
           const rb = String(rExisting[r][1] || '').replace(/^'/, '').trim().toUpperCase();
           const rc = String(rExisting[r][2] || '').replace(/^'/, '').trim().toUpperCase();
           const bidDup = checkBidNorm.startsWith('RUPS-') && rb === checkBidNorm;
-          const cdDup = checkCdNorm && checkCdNorm !== 'SOLD' && checkCdNorm !== 'PENDING' && checkCdNorm !== '-' && rc === checkCdNorm;
+          const cdDup = !isPlaceholderVoucherCode(checkCdNorm) && checkCdNorm !== 'SOLD' && rc === checkCdNorm;
           if (bidDup || cdDup) {
             alreadySoldLogged = true;
             break;
@@ -7120,7 +8373,7 @@ function doPost(e) {
           safeBid,               // Col 2: Booking ID
           safeCode,              // Col 3: Code
           safePin,               // Col 4: PIN
-          finalAmount,           // Col 5: Value
+          isITCBrand ? "" : finalAmount, // Col 5: Value (blank for ITC)
           finalDateOfIssue,      // Col 6: Date of Issue
           finalAccount,          // Col 7: Account
           finalCard,             // Col 8: Card
@@ -7169,6 +8422,8 @@ function doPost(e) {
         incomeTitle = "FourFountains";
       } else if (bLow.includes("big") || bLow.includes("basket")) {
         incomeTitle = "BigBasket";
+      } else if (bLow === "itc" || /\bitc\b/.test(bLow)) {
+        incomeTitle = "ITC";
       } else {
         incomeTitle = targetBrand;
       }
@@ -7259,7 +8514,7 @@ function doPost(e) {
             const bId = String(nVals[i][0] || '').replace(/^'/, '').trim().toUpperCase();
             const cd = String(nVals[i][1] || '').replace(/^'/, '').trim().toUpperCase();
             const matchBid = cleanTargetBid && (bId === cleanTargetBid || (bId.startsWith("RUPS-") && cleanTargetBid.includes(bId)) || (cleanTargetBid.startsWith("RUPS-") && bId.includes(cleanTargetBid)));
-            const matchCode = cleanTargetCode && cleanTargetCode !== 'PENDING' && cleanTargetCode !== '-' && cd === cleanTargetCode;
+            const matchCode = !isPlaceholderVoucherCode(cleanTargetCode) && cd === cleanTargetCode;
             if (matchBid || matchCode) {
               unmarkedNewRow = i + 1;
               if (newSheet.getLastColumn() >= 13) {
@@ -7280,7 +8535,7 @@ function doPost(e) {
             const bId = String(rVals[i][1] || '').replace(/^'/, '').trim().toUpperCase();
             const cd = String(rVals[i][2] || '').replace(/^'/, '').trim().toUpperCase();
             const matchBid = cleanTargetBid && (bId === cleanTargetBid || (bId.startsWith("RUPS-") && cleanTargetBid.includes(bId)) || (cleanTargetBid.startsWith("RUPS-") && bId.includes(cleanTargetBid)));
-            const matchCode = cleanTargetCode && cleanTargetCode !== 'PENDING' && cleanTargetCode !== '-' && cd === cleanTargetCode;
+            const matchCode = !isPlaceholderVoucherCode(cleanTargetCode) && cd === cleanTargetCode;
             if (matchBid || matchCode) {
               const origTab = String(rVals[i][10] || '').trim();
               const shouldRestoreToNew = origTab === "New" || (isStaging && !origTab);
@@ -7308,7 +8563,7 @@ function doPost(e) {
                 for (let nr = 1; nr < nVals.length; nr++) {
                   const rowBid = String(nVals[nr][0] || '').replace(/^'/, '').trim().toUpperCase();
                   const rowCd = String(nVals[nr][1] || '').replace(/^'/, '').trim().toUpperCase();
-                  if ((targetBidNorm && rowBid === targetBidNorm) || (targetCdNorm && targetCdNorm !== '-' && targetCdNorm !== 'PENDING' && rowCd === targetCdNorm)) {
+                  if ((targetBidNorm && rowBid === targetBidNorm) || (!isPlaceholderVoucherCode(targetCdNorm) && rowCd === targetCdNorm)) {
                     existingNewRow = nr + 1;
                     break;
                   }
@@ -7346,7 +8601,7 @@ function doPost(e) {
                   for (let br = 1; br < bVals.length; br++) {
                     const rowBid = String(bVals[br][0] || '').replace(/^'/, '').trim().toUpperCase();
                     const rowCd = String(bVals[br][1] || '').replace(/^'/, '').trim().toUpperCase();
-                    if ((targetBidNorm && rowBid === targetBidNorm) || (targetCdNorm && targetCdNorm !== '-' && targetCdNorm !== 'PENDING' && rowCd === targetCdNorm)) {
+                    if ((targetBidNorm && rowBid === targetBidNorm) || (!isPlaceholderVoucherCode(targetCdNorm) && rowCd === targetCdNorm)) {
                       existingBrandRow = br + 1;
                       break;
                     }
@@ -7412,7 +8667,7 @@ function doPost(e) {
           const hasNumMismatch = !!(targetNum && numCell && numCell !== targetNum);
           const matchEmptyMeta = !targetBuyer && !buyerCell;
           const matchBidInComm = cleanTargetBid && (combinedMeta.toUpperCase().includes(cleanTargetBid) || (targetBid && combinedMeta.includes(targetBid)));
-          const matchCodeInComm = cleanTargetCode && cleanTargetCode !== 'PENDING' && cleanTargetCode !== '-' && (combinedMeta.toUpperCase().includes(cleanTargetCode) || (targetCode && combinedMeta.includes(targetCode)));
+          const matchCodeInComm = !isPlaceholderVoucherCode(cleanTargetCode) && (combinedMeta.toUpperCase().includes(cleanTargetCode) || (targetCode && combinedMeta.includes(targetCode)));
           const matchDate = !targetDate || (targetDateMs > 0 && rowDateMs === targetDateMs) || rowDateFormatted === targetDate;
           const matchPriceAndDate = targetPrice > 0 && Math.abs(rowPrice - targetPrice) < 0.01 && matchDate;
           const matchBrandAndPrice = normBrand && (normCol0.includes(normBrand) || normBrand.includes(normCol0)) && (!targetPrice || Math.abs(rowPrice - targetPrice) < 0.01);
@@ -7452,7 +8707,12 @@ function doPost(e) {
       try {
         const parsed = lockedOut && typeof lockedOut.getContent === 'function' ? JSON.parse(lockedOut.getContent()) : null;
         if (parsed && !parsed.error && parsed.success !== false && !(data.action === 'PROMOTE_TOMBSTONES' && parsed.promotedCount === 0)) {
-          bumpDataVersion(ACTION_PARTITIONS[data.action] || ['CORE', 'VOUCHERS', 'INCOME']);
+          const targetParts = ACTION_PARTITIONS[data.action] || ['CORE', 'BANKS', 'VOUCHERS', 'INCOME'];
+          const newVerInfo = bumpDataVersion(targetParts, { skipCacheInvalidate: true });
+          const patched = newVerInfo ? patchCacheAfterMutation(data.action, data, parsed, newVerInfo) : false;
+          if (!patched) {
+            invalidateAppCache(targetParts);
+          }
         }
       } catch (_) {
         bumpDataVersion();
