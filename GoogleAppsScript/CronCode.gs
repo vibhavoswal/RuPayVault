@@ -609,12 +609,29 @@ function readPartitionVersionsFast() {
   return {
     version: verNum,
     lastUpdated: Number(lastUpdated) || Date.now(),
+    lastScriptWriteMs: Number(all.LAST_SCRIPT_WRITE_MS) || Number(lastUpdated) || 0,
     verCore: Number(verCore) || verNum,
     verBanks: Number(verBanks) || Number(verCore) || verNum,
     verVouchers: Number(verVouchers) || verNum,
     verIncome: Number(verIncome) || verNum,
     scriptProps: all
   };
+}
+
+function getManualDriveGraceMs(lastScriptWriteMs, nowMs) {
+  const age = nowMs - (Number(lastScriptWriteMs) || 0);
+  // Grace window after script writes stops Drive's async 1-3s timestamp lag from false-bumping
+  return (age >= 0 && age < 10000) ? 4500 : 1000;
+}
+
+function syncLastUpdatedAfterDummyCleanup() {
+  try {
+    const nowStr = String(Date.now());
+    PropertiesService.getScriptProperties().setProperties({
+      "LAST_UPDATED_MS": nowStr,
+      "LAST_SCRIPT_WRITE_MS": nowStr
+    });
+  } catch (_) {}
 }
 
 function getDataVersionInfo(ss, forceDriveCheck, hasLock) {
@@ -627,21 +644,25 @@ function getDataVersionInfo(ss, forceDriveCheck, hasLock) {
   let vIncome = info.verIncome;
 
   let scriptPropsOut = info.scriptProps;
+  let driveCheckSkipped = false;
 
-  // Passive DriveApp check throttled to once per 30s (unless forceDriveCheck) without needing openById()
+  // Passive DriveApp check throttled to once per 5s (unless forceDriveCheck) without needing openById()
   try {
     const targetId = (ss && ss.getId) ? ss.getId() : SPREADSHEET_ID;
     if (targetId) {
       const cache = CacheService.getScriptCache();
       const recentDriveCheck = !forceDriveCheck && cache.get("CACHE_DRIVE_CHECK");
       if (!recentDriveCheck) {
+        const nowMs = Date.now();
         const driveUpdated = DriveApp.getFileById(targetId).getLastUpdated().getTime();
+        const graceMs = getManualDriveGraceMs(info.lastScriptWriteMs, nowMs);
         let driveVerified = false;
-        if (driveUpdated > (lastUpdatedNum + 2000)) {
+        if (driveUpdated > (lastUpdatedNum + graceMs)) {
           const applyBump = function() {
             const latest = readPartitionVersionsFast();
             scriptPropsOut = latest.scriptProps;
-            if (driveUpdated > (latest.lastUpdated + 2000)) {
+            const latestGraceMs = getManualDriveGraceMs(latest.lastScriptWriteMs, Date.now());
+            if (driveUpdated > (latest.lastUpdated + latestGraceMs)) {
               verNum = latest.version + 1;
               vCore = latest.verCore + 1;
               vBanks = latest.verBanks + 1;
@@ -678,7 +699,7 @@ function getDataVersionInfo(ss, forceDriveCheck, hasLock) {
                 try { lock.releaseLock(); } catch (_) {}
               }
             } else {
-              // Refresh version counters after waiting on lock without suppressing next Drive check
+              driveCheckSkipped = true;
               const afterWait = readPartitionVersionsFast();
               verNum = afterWait.version;
               lastUpdatedNum = afterWait.lastUpdated;
@@ -693,11 +714,13 @@ function getDataVersionInfo(ss, forceDriveCheck, hasLock) {
           driveVerified = true;
         }
         if (driveVerified) {
-          cache.put("CACHE_DRIVE_CHECK", "1", 30);
+          cache.put("CACHE_DRIVE_CHECK", "1", 5);
         }
       }
     }
-  } catch (_) {}
+  } catch (_) {
+    driveCheckSkipped = true;
+  }
 
   return {
     version: verNum,
@@ -706,6 +729,7 @@ function getDataVersionInfo(ss, forceDriveCheck, hasLock) {
     verBanks: vBanks,
     verVouchers: vVouchers,
     verIncome: vIncome,
+    driveCheckSkipped: driveCheckSkipped,
     scriptProps: scriptPropsOut
   };
 }
@@ -720,7 +744,8 @@ function bumpDataVersion(partitions, options) {
     const nowMs = String(Date.now());
     const updates = {
       "APP_DATA_VERSION": nextVer,
-      "LAST_UPDATED_MS": nowMs
+      "LAST_UPDATED_MS": nowMs,
+      "LAST_SCRIPT_WRITE_MS": nowMs
     };
     if (target.includes('CORE')) updates["VER_CORE"] = String((Number(allProps.VER_CORE || current)) + 1);
     if (target.includes('BANKS')) updates["VER_BANKS"] = String((Number(allProps.VER_BANKS || current)) + 1);
@@ -734,6 +759,7 @@ function bumpDataVersion(partitions, options) {
     return {
       version: Number(nextVer),
       lastUpdated: Number(nowMs),
+      lastScriptWriteMs: Number(nowMs),
       verCore: Number(updates["VER_CORE"] || allProps.VER_CORE || current),
       verBanks: Number(updates["VER_BANKS"] || allProps.VER_BANKS || current),
       verVouchers: Number(updates["VER_VOUCHERS"] || allProps.VER_VOUCHERS || current),
@@ -752,10 +778,18 @@ function invalidateAppCache(partitions) {
     const target = isFull ? ['CORE', 'BANKS', 'VOUCHERS', 'INCOME'] : partitions;
     const keys = [];
     if (isFull) keys.push(CACHE_KEEPALIVE_KEY);
-    if (target.includes('CORE')) keys.push('CACHE_CORE');
+    if (target.includes('CORE')) {
+      keys.push('CACHE_CORE', 'CACHE_CARDS_META');
+      for (let i = 1; i <= 20; i++) {
+        keys.push('CACHE_CARDS_' + i);
+      }
+    }
     if (isFull || target.includes('BANKS')) keys.push('CACHE_BANKS');
     if (target.includes('VOUCHERS')) {
-      keys.push('CACHE_VOUCHERS_META', 'CACHE_STAGING_REDEEMED');
+      keys.push('CACHE_VOUCHERS_META', 'CACHE_STAGING', 'CACHE_REDEEMED_META', 'CACHE_STAGING_REDEEMED');
+      for (let i = 1; i <= 20; i++) {
+        keys.push('CACHE_REDEEMED_' + i);
+      }
       for (let i = 1; i <= 50; i++) {
         keys.push('CACHE_VOUCHERS_' + i);
       }
@@ -1198,6 +1232,7 @@ function consolidateRogueTabs(ss) {
   }
 
   // Auto-heal corrupted revalidations where code was erroneously set to "/service if the"
+  let healedCount = 0;
   try {
     const nSheet = ss.getSheetByName("New");
     if (nSheet) {
@@ -1209,13 +1244,18 @@ function consolidateRogueTabs(ss) {
         if (rowCode.toLowerCase().startsWith("/service")) {
           nSheet.getRange(i + 1, 2).setValue("'Pending revalidation");
           nSheet.getRange(i + 1, 8).setValue("PENDING_REVALIDATION");
+          healedCount++;
         }
+      }
+      if (healedCount > 0) {
+        SpreadsheetApp.flush();
       }
     }
   } catch(e) {
     console.warn("Auto-heal revalidation error:", e);
   }
 
+  moved.healedCount = healedCount;
   return moved;
 }
 
@@ -1239,57 +1279,56 @@ function processRupayEmails() {
   try {
     const ss = getSpreadsheet();
     const START_MS = Date.now();
-
-    // 0. Auto-consolidate any rogue tabs created previously
-    const consolidatedMoved = consolidateRogueTabs(ss) || [];
-    if (consolidatedMoved.length > 0) {
-      bumpDataVersion(['VOUCHERS']);
-      warmForceRebuild = true;
-    }
-
-    // Pre-load tombstone booking IDs to prevent ghost re-ingestion
-    const tombstoneBids = new Set();
-    try {
-      const tSheet = ss.getSheetByName("Deleted_Tombstones");
-      if (tSheet) {
-        const tVals = tSheet.getDataRange().getValues();
-        for (let t = 1; t < tVals.length; t++) {
-          const b = String(tVals[t][0] || '').trim().toUpperCase();
-          if (b) tombstoneBids.add(b);
-        }
-      }
-    } catch (eTomb) {
-      console.warn("Could not load tombstones in processRupayEmails:", eTomb.message);
-    }
-
-    // Label-based idempotent search: search for unread messages or threads not yet marked Ingested
-    const ingestedLabel = getOrCreateIngestedLabel();
-    const query = 'newer_than:2d (is:unread OR -(label:Ingested)) (RUPS OR subject:RUPS OR from:rupay OR "rupay@truztee.com" OR "RuPay Select")';
-    let threads = [];
-    let searchOk = true;
-    try {
-      threads = GmailApp.search(query, 0, 30);
-      try {
-        PropertiesService.getScriptProperties().setProperties({
-          'LAST_EMAIL_SYNC_TIME': new Date().toISOString(),
-          'LAST_EMAIL_SYNC_STATUS': 'SUCCESS',
-          'LAST_EMAIL_SYNC_COUNT': String(threads ? threads.length : 0)
-        });
-      } catch (_) {}
-    } catch (gSearchErr) {
-      searchOk = false;
-      console.warn("processRupayEmails search error:", gSearchErr.message);
-      try {
-        PropertiesService.getScriptProperties().setProperties({
-          'LAST_EMAIL_SYNC_TIME': new Date().toISOString(),
-          'LAST_EMAIL_SYNC_STATUS': 'ERROR: ' + gSearchErr.message
-        });
-      } catch (_) {}
-    }
-
     let hasMutated = false;
 
-    if (searchOk && threads && threads.length > 0) {
+    try {
+      // 0. Auto-consolidate any rogue tabs & heal corrupted revalidations
+      const consolidatedMoved = consolidateRogueTabs(ss) || [];
+      if (consolidatedMoved.length > 0 || (consolidatedMoved && consolidatedMoved.healedCount > 0)) {
+        hasMutated = true;
+      }
+
+      // Pre-load tombstone booking IDs to prevent ghost re-ingestion
+      const tombstoneBids = new Set();
+      try {
+        const tSheet = ss.getSheetByName("Deleted_Tombstones");
+        if (tSheet) {
+          const tVals = tSheet.getDataRange().getValues();
+          for (let t = 1; t < tVals.length; t++) {
+            const b = String(tVals[t][0] || '').trim().toUpperCase();
+            if (b) tombstoneBids.add(b);
+          }
+        }
+      } catch (eTomb) {
+        console.warn("Could not load tombstones in processRupayEmails:", eTomb.message);
+      }
+
+      // Label-based idempotent search: search for unread messages or threads not yet marked Ingested
+      const ingestedLabel = getOrCreateIngestedLabel();
+      const query = 'newer_than:2d (is:unread OR -(label:Ingested)) (RUPS OR subject:RUPS OR from:rupay OR "rupay@truztee.com" OR "RuPay Select")';
+      let threads = [];
+      let searchOk = true;
+      try {
+        threads = GmailApp.search(query, 0, 30);
+        try {
+          PropertiesService.getScriptProperties().setProperties({
+            'LAST_EMAIL_SYNC_TIME': new Date().toISOString(),
+            'LAST_EMAIL_SYNC_STATUS': 'SUCCESS',
+            'LAST_EMAIL_SYNC_COUNT': String(threads ? threads.length : 0)
+          });
+        } catch (_) {}
+      } catch (gSearchErr) {
+        searchOk = false;
+        console.warn("processRupayEmails search error:", gSearchErr.message);
+        try {
+          PropertiesService.getScriptProperties().setProperties({
+            'LAST_EMAIL_SYNC_TIME': new Date().toISOString(),
+            'LAST_EMAIL_SYNC_STATUS': 'ERROR: ' + gSearchErr.message
+          });
+        } catch (_) {}
+      }
+
+      if (searchOk && threads && threads.length > 0) {
       for (const thread of threads) {
       // Circuit Breaker: 4-minute maximum batch execution window
       if (Date.now() - START_MS > 240000) {
@@ -1395,22 +1434,23 @@ function processRupayEmails() {
         }
       }
 
-      // Mark processed thread with "Ingested" label ONLY if every message in the thread was processed
-      if (ingestedLabel && !threadTimedOut) {
-        try {
-          thread.addLabel(ingestedLabel);
-        } catch (eLabel) {
-          console.warn("Could not apply Ingested label to thread:", eLabel.message);
+        // Mark processed thread with "Ingested" label ONLY if every message in the thread was processed
+        if (ingestedLabel && !threadTimedOut) {
+          try {
+            thread.addLabel(ingestedLabel);
+          } catch (eLabel) {
+            console.warn("Could not apply Ingested label to thread:", eLabel.message);
+          }
         }
       }
-    }
+      }
 
-      // Auto-reconcile any pending vouchers whose delivery emails arrived
+      // Auto-reconcile any pending vouchers even if threads.length === 0
       const reconciledItems = reconcilePendingVouchers(ss);
       if (reconciledItems && reconciledItems.length > 0) hasMutated = true;
-
+    } finally {
       if (hasMutated) {
-        SpreadsheetApp.flush();
+        try { SpreadsheetApp.flush(); } catch (_) {}
         bumpDataVersion(['VOUCHERS', 'CORE']);
         warmForceRebuild = true;
       }
@@ -2607,15 +2647,18 @@ function ensureSystemTabsExistLocked() {
       setupBankAccountsTab(ss);
       createdAny = true;
     }
+    if (createdAny) {
+      SpreadsheetApp.flush();
+      bumpDataVersion(['CORE', 'BANKS']);
+    }
   } finally {
     try { lock.releaseLock(); } catch (_) {}
   }
   return createdAny;
 }
 
-/**
- * Stores rebuilt partition caches safely (version-fenced against concurrent writes + UTF-8 limit safe).
- */
+const KEEPALIVE_PART_KEYS = ["core", "banks", "staging", "redeemed", "vouchers", "income"];
+
 function parseKeepaliveMeta(rawStr) {
   const out = { ts: null, p: {} };
   if (!rawStr) return out;
@@ -2623,17 +2666,22 @@ function parseKeepaliveMeta(rawStr) {
     const parsed = JSON.parse(rawStr);
     if (parsed && typeof parsed === "object") {
       if (parsed.p && typeof parsed.p === "object") {
-        ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+        KEEPALIVE_PART_KEYS.forEach(k => {
           const v = Number(parsed.p[k]);
           if (Number.isFinite(v) && v > 0) out.p[k] = v;
         });
+        // Migrate legacy stagingRedeemed key if present
+        const legacySR = Number(parsed.p.stagingRedeemed);
+        if (Number.isFinite(legacySR) && legacySR > 0) {
+          if (!out.p.staging) out.p.staging = legacySR;
+          if (!out.p.redeemed) out.p.redeemed = legacySR;
+        }
       }
       const tsNum = Number(parsed.ts);
       if (Number.isFinite(tsNum) && tsNum > 0) {
         out.ts = tsNum;
         if (Object.keys(out.p).length === 0) {
-          // Migrate legacy single-timestamp keepalive meta uniformly across partitions
-          ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+          KEEPALIVE_PART_KEYS.forEach(k => {
             out.p[k] = tsNum;
           });
         }
@@ -2646,7 +2694,7 @@ function parseKeepaliveMeta(rawStr) {
 function serializeKeepaliveMeta(pMap) {
   const cleanP = {};
   let minTs = Infinity;
-  ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+  KEEPALIVE_PART_KEYS.forEach(k => {
     const v = Number(pMap && pMap[k]);
     if (Number.isFinite(v) && v > 0) {
       cleanP[k] = v;
@@ -2663,8 +2711,7 @@ function touchKeepaliveMeta(cache, touchedPartitions, existingRawStr) {
   try {
     const keys = Object.keys(touchedPartitions || {}).filter(k => !!touchedPartitions[k]);
     if (!keys.length) return;
-    const allFive = ["core", "banks", "stagingRedeemed", "vouchers", "income"];
-    const base = (keys.length === allFive.length)
+    const base = (keys.length === KEEPALIVE_PART_KEYS.length)
       ? { p: {} }
       : parseKeepaliveMeta(existingRawStr !== undefined ? existingRawStr : cache.get(CACHE_KEEPALIVE_KEY));
     const now = Date.now();
@@ -2677,7 +2724,25 @@ function touchKeepaliveMeta(cache, touchedPartitions, existingRawStr) {
 }
 
 /**
- * Stores requested CacheService partitions atomically under version fences.
+ * Reads CACHE_CORE (inline or chunked CACHE_CARDS) cleanly under version fence.
+ */
+function readCoreFromCacheMap(cache, mapObj, verCore) {
+  if (!mapObj || !mapObj.CACHE_CORE) return null;
+  try {
+    const cObj = JSON.parse(mapObj.CACHE_CORE);
+    if (!cObj || cObj.v === undefined || String(cObj.v) !== String(verCore)) return null;
+    if (!cObj.cardsChunked) return { obj: cObj, cardsRaw: null };
+    const metaStr = mapObj.CACHE_CARDS_META !== undefined ? mapObj.CACHE_CARDS_META : cache.get("CACHE_CARDS_META");
+    const cardsRaw = readChunkedCacheRaw(cache, "CACHE_CARDS", metaStr, verCore);
+    if (!cardsRaw) return null;
+    return { obj: cObj, cardsRaw: cardsRaw };
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Stores rebuilt partition caches safely (version-fenced against concurrent writes + UTF-8 limit safe).
  */
 function storePartitionCaches(cache, versionInfo, flags, result) {
   const written = {};
@@ -2695,9 +2760,24 @@ function storePartitionCaches(cache, versionInfo, flags, result) {
       });
       if (utf8ByteLen(partCore) < CACHE_CHUNK_LIMIT) {
         cache.put("CACHE_CORE", partCore, CACHE_TTL_SECONDS);
+        cache.remove("CACHE_CARDS_META");
         written.core = now;
       } else {
-        cache.remove("CACHE_CORE");
+        const coreCompact = JSON.stringify({
+          v: versionInfo.verCore,
+          sheetUrl: result.sheetUrl,
+          cooldowns: result.cooldowns,
+          cardsChunked: true,
+          systemStatus: result.systemStatus
+        });
+        const cardsOk = putChunkedCacheList(cache, "CACHE_CARDS", result.cards || [], versionInfo.verCore, 20);
+        if (utf8ByteLen(coreCompact) < CACHE_CHUNK_LIMIT && cardsOk) {
+          cache.put("CACHE_CORE", coreCompact, CACHE_TTL_SECONDS);
+          written.core = now;
+        } else {
+          cache.remove("CACHE_CORE");
+          cache.remove("CACHE_CARDS_META");
+        }
       }
     }
     if (flags.saveBanks && latestVer.verBanks === versionInfo.verBanks) {
@@ -2712,19 +2792,21 @@ function storePartitionCaches(cache, versionInfo, flags, result) {
         cache.remove("CACHE_BANKS");
       }
     }
-    if (flags.saveStagingRedeemed && latestVer.verVouchers === versionInfo.verVouchers) {
-      const stagingRedeemed = JSON.stringify({
+    if ((flags.saveStagingRedeemed || flags.saveStaging) && latestVer.verVouchers === versionInfo.verVouchers) {
+      const partStaging = JSON.stringify({
         v: versionInfo.verVouchers,
-        staging: result.staging,
-        redeemed: result.redeemed,
+        staging: result.staging || [],
         unassigned: result.unassigned || []
       });
-      if (utf8ByteLen(stagingRedeemed) < CACHE_CHUNK_LIMIT) {
-        cache.put("CACHE_STAGING_REDEEMED", stagingRedeemed, CACHE_TTL_SECONDS);
-        written.stagingRedeemed = now;
+      if (utf8ByteLen(partStaging) < CACHE_CHUNK_LIMIT) {
+        cache.put("CACHE_STAGING", partStaging, CACHE_TTL_SECONDS);
+        written.staging = now;
       } else {
-        cache.remove("CACHE_STAGING_REDEEMED");
+        cache.remove("CACHE_STAGING");
       }
+      const redOk = putChunkedCacheList(cache, "CACHE_REDEEMED", result.redeemed || [], versionInfo.verVouchers, 20);
+      if (redOk) written.redeemed = now;
+      else cache.remove("CACHE_REDEEMED_META");
     }
     if (flags.saveVouchers && latestVer.verVouchers === versionInfo.verVouchers) {
       const ok = putChunkedCacheList(cache, "CACHE_VOUCHERS", result.vouchers, versionInfo.verVouchers, 50, {
@@ -2756,7 +2838,7 @@ function storePartitionCaches(cache, versionInfo, flags, result) {
  * so partial rebuilds never mask older sibling partitions and 4h crons never hit Hour-6 expiry.
  */
 function renewHotCacheTtlIfValid(cache, versionInfo, initialMap, forceRenew, allowedParts) {
-  const allow = allowedParts || { core: true, banks: true, stagingRedeemed: true, vouchers: true, income: true };
+  const allow = allowedParts || { core: true, banks: true, staging: true, redeemed: true, vouchers: true, income: true };
   const kaMeta = parseKeepaliveMeta(initialMap && initialMap[CACHE_KEEPALIVE_KEY]);
   const now = Date.now();
 
@@ -2770,30 +2852,54 @@ function renewHotCacheTtlIfValid(cache, versionInfo, initialMap, forceRenew, all
   };
 
   let oldestAllowedAgeMs = 0;
-  ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+  KEEPALIVE_PART_KEYS.forEach(k => {
     if (allow[k]) {
       const a = ageOf(k);
       if (a > oldestAllowedAgeMs) oldestAllowedAgeMs = a;
     }
   });
 
-  const doCore = needsRenew("core");
+  let doCore = needsRenew("core");
   const doBanks = needsRenew("banks");
-  const doSR = needsRenew("stagingRedeemed");
-  const doVouchers = needsRenew("vouchers");
-  const doIncome = needsRenew("income");
+  const doStaging = needsRenew("staging");
+  let doRedeemed = needsRenew("redeemed");
+  let doVouchers = needsRenew("vouchers");
+  let doIncome = needsRenew("income");
 
-  if (!doCore && !doBanks && !doSR && !doVouchers && !doIncome) {
+  if (!doCore && !doBanks && !doStaging && !doRedeemed && !doVouchers && !doIncome) {
     return { renewed: false, reason: "already_fresh", ageSec: Math.round(oldestAllowedAgeMs / 1000) };
   }
 
-  let vMeta = null, iMeta = null, vNum = 0, iNum = 0;
-  let missingVouchers = false, missingIncome = false;
+  let vNum = 0, iNum = 0, rNum = 0, cNum = 0;
+  let coreChunked = false;
+  let missingCore = false, missingRedeemed = false, missingVouchers = false, missingIncome = false;
+
+  if (doCore && initialMap.CACHE_CORE) {
+    try {
+      const cParsed = JSON.parse(initialMap.CACHE_CORE);
+      if (cParsed && cParsed.cardsChunked) {
+        coreChunked = true;
+        if (!initialMap.CACHE_CARDS_META) throw new Error("meta_missing");
+        cNum = Number(JSON.parse(initialMap.CACHE_CARDS_META).numChunks || 0);
+      }
+    } catch (_) {
+      doCore = false;
+      missingCore = true;
+    }
+  }
+  if (doRedeemed) {
+    try {
+      if (!initialMap.CACHE_REDEEMED_META) throw new Error("meta_missing");
+      rNum = Number(JSON.parse(initialMap.CACHE_REDEEMED_META).numChunks || 0);
+    } catch (_) {
+      doRedeemed = false;
+      missingRedeemed = true;
+    }
+  }
   if (doVouchers) {
     try {
       if (!initialMap.CACHE_VOUCHERS_META) throw new Error("meta_missing");
-      vMeta = JSON.parse(initialMap.CACHE_VOUCHERS_META);
-      vNum = Number(vMeta.numChunks || 0);
+      vNum = Number(JSON.parse(initialMap.CACHE_VOUCHERS_META).numChunks || 0);
     } catch (_) {
       doVouchers = false;
       missingVouchers = true;
@@ -2802,8 +2908,7 @@ function renewHotCacheTtlIfValid(cache, versionInfo, initialMap, forceRenew, all
   if (doIncome) {
     try {
       if (!initialMap.CACHE_INCOME_META) throw new Error("meta_missing");
-      iMeta = JSON.parse(initialMap.CACHE_INCOME_META);
-      iNum = Number(iMeta.numChunks || 0);
+      iNum = Number(JSON.parse(initialMap.CACHE_INCOME_META).numChunks || 0);
     } catch (_) {
       doIncome = false;
       missingIncome = true;
@@ -2811,6 +2916,12 @@ function renewHotCacheTtlIfValid(cache, versionInfo, initialMap, forceRenew, all
   }
 
   const chunkKeys = [];
+  if (doCore && coreChunked) {
+    for (let c = 1; c <= cNum; c++) chunkKeys.push("CACHE_CARDS_" + c);
+  }
+  if (doRedeemed) {
+    for (let c = 1; c <= rNum; c++) chunkKeys.push("CACHE_REDEEMED_" + c);
+  }
   if (doVouchers) {
     for (let c = 1; c <= vNum; c++) chunkKeys.push("CACHE_VOUCHERS_" + c);
   }
@@ -2819,22 +2930,24 @@ function renewHotCacheTtlIfValid(cache, versionInfo, initialMap, forceRenew, all
   }
 
   const chunkMap = chunkKeys.length ? cache.getAll(chunkKeys) : {};
+  if (doCore && coreChunked) {
+    for (let c = 1; c <= cNum; c++) {
+      if (!chunkMap["CACHE_CARDS_" + c]) { doCore = false; missingCore = true; break; }
+    }
+  }
+  if (doRedeemed) {
+    for (let c = 1; c <= rNum; c++) {
+      if (!chunkMap["CACHE_REDEEMED_" + c]) { doRedeemed = false; missingRedeemed = true; break; }
+    }
+  }
   if (doVouchers) {
     for (let c = 1; c <= vNum; c++) {
-      if (!chunkMap["CACHE_VOUCHERS_" + c]) {
-        doVouchers = false;
-        missingVouchers = true;
-        break;
-      }
+      if (!chunkMap["CACHE_VOUCHERS_" + c]) { doVouchers = false; missingVouchers = true; break; }
     }
   }
   if (doIncome) {
     for (let c = 1; c <= iNum; c++) {
-      if (!chunkMap["CACHE_INCOME_" + c]) {
-        doIncome = false;
-        missingIncome = true;
-        break;
-      }
+      if (!chunkMap["CACHE_INCOME_" + c]) { doIncome = false; missingIncome = true; break; }
     }
   }
 
@@ -2843,49 +2956,84 @@ function renewHotCacheTtlIfValid(cache, versionInfo, initialMap, forceRenew, all
   const touched = {};
   let keysCount = 0;
   const smallBatch = {};
-  if (doCore && latest.verCore === versionInfo.verCore && initialMap.CACHE_CORE) {
-    smallBatch.CACHE_CORE = initialMap.CACHE_CORE;
-    touched.core = Date.now();
+  let versionChangedConcurrently = false;
+
+  if (doCore) {
+    if (latest.verCore === versionInfo.verCore && initialMap.CACHE_CORE) {
+      smallBatch.CACHE_CORE = initialMap.CACHE_CORE;
+      if (coreChunked) {
+        smallBatch.CACHE_CARDS_META = initialMap.CACHE_CARDS_META;
+        for (let c = 1; c <= cNum; c++) smallBatch["CACHE_CARDS_" + c] = chunkMap["CACHE_CARDS_" + c];
+      }
+      touched.core = Date.now();
+    } else if (latest.verCore !== versionInfo.verCore) {
+      versionChangedConcurrently = true;
+    }
   }
-  if (doBanks && latest.verBanks === versionInfo.verBanks && initialMap.CACHE_BANKS) {
-    smallBatch.CACHE_BANKS = initialMap.CACHE_BANKS;
-    touched.banks = Date.now();
+  if (doBanks) {
+    if (latest.verBanks === versionInfo.verBanks && initialMap.CACHE_BANKS) {
+      smallBatch.CACHE_BANKS = initialMap.CACHE_BANKS;
+      touched.banks = Date.now();
+    } else if (latest.verBanks !== versionInfo.verBanks) {
+      versionChangedConcurrently = true;
+    }
   }
-  if (doSR && latest.verVouchers === versionInfo.verVouchers && initialMap.CACHE_STAGING_REDEEMED) {
-    smallBatch.CACHE_STAGING_REDEEMED = initialMap.CACHE_STAGING_REDEEMED;
-    touched.stagingRedeemed = Date.now();
+  if (doStaging) {
+    if (latest.verVouchers === versionInfo.verVouchers && initialMap.CACHE_STAGING) {
+      smallBatch.CACHE_STAGING = initialMap.CACHE_STAGING;
+      touched.staging = Date.now();
+    } else if (latest.verVouchers !== versionInfo.verVouchers) {
+      versionChangedConcurrently = true;
+    }
   }
   if (Object.keys(smallBatch).length > 0) {
     cache.putAll(smallBatch, CACHE_TTL_SECONDS);
     keysCount += Object.keys(smallBatch).length;
   }
 
-  if (doVouchers && latest.verVouchers === versionInfo.verVouchers) {
-    const vBatch = { CACHE_VOUCHERS_META: initialMap.CACHE_VOUCHERS_META };
-    for (let c = 1; c <= vNum; c++) {
-      const k = "CACHE_VOUCHERS_" + c;
-      vBatch[k] = chunkMap[k];
+  if (doRedeemed) {
+    if (latest.verVouchers === versionInfo.verVouchers) {
+      const rBatch = { CACHE_REDEEMED_META: initialMap.CACHE_REDEEMED_META };
+      for (let c = 1; c <= rNum; c++) rBatch["CACHE_REDEEMED_" + c] = chunkMap["CACHE_REDEEMED_" + c];
+      cache.putAll(rBatch, CACHE_TTL_SECONDS);
+      keysCount += Object.keys(rBatch).length;
+      touched.redeemed = Date.now();
+    } else {
+      versionChangedConcurrently = true;
     }
-    cache.putAll(vBatch, CACHE_TTL_SECONDS);
-    keysCount += Object.keys(vBatch).length;
-    touched.vouchers = Date.now();
   }
 
-  if (doIncome && latest.verIncome === versionInfo.verIncome) {
-    const iBatch = { CACHE_INCOME_META: initialMap.CACHE_INCOME_META };
-    for (let c = 1; c <= iNum; c++) {
-      const k = "CACHE_INCOME_" + c;
-      iBatch[k] = chunkMap[k];
+  if (doVouchers) {
+    if (latest.verVouchers === versionInfo.verVouchers) {
+      const vBatch = { CACHE_VOUCHERS_META: initialMap.CACHE_VOUCHERS_META };
+      for (let c = 1; c <= vNum; c++) vBatch["CACHE_VOUCHERS_" + c] = chunkMap["CACHE_VOUCHERS_" + c];
+      cache.putAll(vBatch, CACHE_TTL_SECONDS);
+      keysCount += Object.keys(vBatch).length;
+      touched.vouchers = Date.now();
+    } else {
+      versionChangedConcurrently = true;
     }
-    cache.putAll(iBatch, CACHE_TTL_SECONDS);
-    keysCount += Object.keys(iBatch).length;
-    touched.income = Date.now();
+  }
+
+  if (doIncome) {
+    if (latest.verIncome === versionInfo.verIncome) {
+      const iBatch = { CACHE_INCOME_META: initialMap.CACHE_INCOME_META };
+      for (let c = 1; c <= iNum; c++) iBatch["CACHE_INCOME_" + c] = chunkMap["CACHE_INCOME_" + c];
+      cache.putAll(iBatch, CACHE_TTL_SECONDS);
+      keysCount += Object.keys(iBatch).length;
+      touched.income = Date.now();
+    } else {
+      versionChangedConcurrently = true;
+    }
   }
 
   if (Object.keys(touched).length === 0) {
     return {
       renewed: false,
-      reason: (missingVouchers || missingIncome) ? "chunk_missing" : "version_changed_concurrently",
+      reason: (missingCore || missingRedeemed || missingVouchers || missingIncome) ? "chunk_missing" : "version_changed_concurrently",
+      versionChangedConcurrently: versionChangedConcurrently,
+      missingCore: missingCore,
+      missingRedeemed: missingRedeemed,
       missingVouchers: missingVouchers,
       missingIncome: missingIncome
     };
@@ -2896,6 +3044,9 @@ function renewHotCacheTtlIfValid(cache, versionInfo, initialMap, forceRenew, all
     renewed: true,
     keysCount: keysCount + 1,
     renewedParts: touched,
+    versionChangedConcurrently: versionChangedConcurrently,
+    missingCore: missingCore,
+    missingRedeemed: missingRedeemed,
     missingVouchers: missingVouchers,
     missingIncome: missingIncome,
     prevAgeSec: Math.round(oldestAllowedAgeMs / 1000)
@@ -2910,18 +3061,33 @@ function warmAppCacheIfNeeded(forceRebuild, options) {
   const t0 = Date.now();
   const opts = options || {};
   const cache = CacheService.getScriptCache();
-  const initialKeys = ["CACHE_CORE", "CACHE_BANKS", "CACHE_VOUCHERS_META", "CACHE_STAGING_REDEEMED", "CACHE_INCOME_META", CACHE_KEEPALIVE_KEY];
+  const initialKeys = [
+    "CACHE_CORE", "CACHE_CARDS_META", "CACHE_BANKS",
+    "CACHE_STAGING", "CACHE_REDEEMED_META", "CACHE_VOUCHERS_META",
+    "CACHE_INCOME_META", CACHE_KEEPALIVE_KEY
+  ];
 
   const evaluatePartitions = function(vInfo, mapObj, isForce) {
-    let nCore = true, nBanks = true, nSR = true, nVouchers = true, nIncome = true;
+    let nCore = true, nBanks = true, nStaging = true, nRedeemed = true, nVouchers = true, nIncome = true;
     if (!isForce && mapObj) {
-      try { if (mapObj.CACHE_CORE && String(JSON.parse(mapObj.CACHE_CORE).v) === String(vInfo.verCore)) nCore = false; } catch (_) {}
+      try { if (readCoreFromCacheMap(cache, mapObj, vInfo.verCore)) nCore = false; } catch (_) {}
       try { if (mapObj.CACHE_BANKS && String(JSON.parse(mapObj.CACHE_BANKS).v) === String(vInfo.verBanks)) nBanks = false; } catch (_) {}
-      try { if (mapObj.CACHE_STAGING_REDEEMED && String(JSON.parse(mapObj.CACHE_STAGING_REDEEMED).v) === String(vInfo.verVouchers)) nSR = false; } catch (_) {}
+      try { if (mapObj.CACHE_STAGING && String(JSON.parse(mapObj.CACHE_STAGING).v) === String(vInfo.verVouchers)) nStaging = false; } catch (_) {}
+      try { if (readChunkedCacheRaw(cache, "CACHE_REDEEMED", mapObj.CACHE_REDEEMED_META, vInfo.verVouchers)) nRedeemed = false; } catch (_) {}
       try { if (readChunkedCacheRaw(cache, "CACHE_VOUCHERS", mapObj.CACHE_VOUCHERS_META, vInfo.verVouchers)) nVouchers = false; } catch (_) {}
       try { if (readChunkedCacheRaw(cache, "CACHE_INCOME", mapObj.CACHE_INCOME_META, vInfo.verIncome)) nIncome = false; } catch (_) {}
     }
-    return { core: nCore, banks: nBanks, sr: nSR, vouchers: nVouchers || nSR, income: nIncome, rawSR: nSR, rawVouchers: nVouchers };
+    return {
+      core: nCore,
+      banks: nBanks,
+      staging: nStaging,
+      redeemed: nRedeemed,
+      vouchers: nVouchers || nStaging || nRedeemed,
+      income: nIncome,
+      rawStaging: nStaging,
+      rawRedeemed: nRedeemed,
+      rawVouchers: nVouchers
+    };
   };
 
   let versionInfo = getDataVersionInfo(null, !!(forceRebuild || opts.forceDriveCheck), !!opts.hasLock);
@@ -2943,31 +3109,29 @@ function warmAppCacheIfNeeded(forceRebuild, options) {
     const allowed = {
       core: !needs.core,
       banks: !needs.banks,
-      stagingRedeemed: !needs.rawSR,
+      staging: !needs.rawStaging,
+      redeemed: !needs.rawRedeemed,
       vouchers: !needs.rawVouchers,
       income: !needs.income
     };
-    if (allowed.core || allowed.banks || allowed.stagingRedeemed || allowed.vouchers || allowed.income) {
+    if (allowed.core || allowed.banks || allowed.staging || allowed.redeemed || allowed.vouchers || allowed.income) {
       renewRes = renewHotCacheTtlIfValid(cache, versionInfo, map, !!opts.forceRenewTtl, allowed);
-      if (renewRes.reason && renewRes.reason.indexOf("version_changed_concurrently") >= 0) {
-        // Re-evaluate against latest versions instead of falling through with stale flags
+      if (renewRes.versionChangedConcurrently || (renewRes.reason && renewRes.reason.indexOf("version_changed_concurrently") >= 0)) {
         versionInfo = getDataVersionInfo(null, false, !!opts.hasLock);
         map = cache.getAll(initialKeys);
         needs = evaluatePartitions(versionInfo, map, false);
         renewRes = renewHotCacheTtlIfValid(cache, versionInfo, map, !!opts.forceRenewTtl, {
           core: !needs.core,
           banks: !needs.banks,
-          stagingRedeemed: !needs.rawSR,
+          staging: !needs.rawStaging,
+          redeemed: !needs.rawRedeemed,
           vouchers: !needs.rawVouchers,
           income: !needs.income
         });
       }
-      if (renewRes.missingVouchers) {
-        needs.vouchers = true;
-      }
-      if (renewRes.missingIncome) {
-        needs.income = true;
-      }
+      if (renewRes.missingCore) needs.core = true;
+      if (renewRes.missingRedeemed || renewRes.missingVouchers) needs.vouchers = true;
+      if (renewRes.missingIncome) needs.income = true;
     }
   }
 
@@ -3069,13 +3233,18 @@ function warmAllAppCacheCron() {
 function getCacheHealthStatus() {
   const cache = CacheService.getScriptCache();
   const ver = getDataVersionInfo(null, false, false);
-  const keys = ["CACHE_CORE", "CACHE_BANKS", "CACHE_VOUCHERS_META", "CACHE_STAGING_REDEEMED", "CACHE_INCOME_META", CACHE_KEEPALIVE_KEY];
+  const keys = [
+    "CACHE_CORE", "CACHE_CARDS_META", "CACHE_BANKS",
+    "CACHE_STAGING", "CACHE_REDEEMED_META", "CACHE_VOUCHERS_META",
+    "CACHE_INCOME_META", CACHE_KEEPALIVE_KEY
+  ];
   const map = cache.getAll(keys);
 
-  let coreOk = false, banksOk = false, srOk = false, vouchersOk = false, incomeOk = false;
-  try { coreOk = !!(map.CACHE_CORE && String(JSON.parse(map.CACHE_CORE).v) === String(ver.verCore)); } catch (_) {}
+  let coreOk = false, banksOk = false, stagingOk = false, redeemedOk = false, vouchersOk = false, incomeOk = false;
+  try { coreOk = !!readCoreFromCacheMap(cache, map, ver.verCore); } catch (_) {}
   try { banksOk = !!(map.CACHE_BANKS && String(JSON.parse(map.CACHE_BANKS).v) === String(ver.verBanks)); } catch (_) {}
-  try { srOk = !!(map.CACHE_STAGING_REDEEMED && String(JSON.parse(map.CACHE_STAGING_REDEEMED).v) === String(ver.verVouchers)); } catch (_) {}
+  try { stagingOk = !!(map.CACHE_STAGING && String(JSON.parse(map.CACHE_STAGING).v) === String(ver.verVouchers)); } catch (_) {}
+  try { redeemedOk = !!readChunkedCacheRaw(cache, "CACHE_REDEEMED", map.CACHE_REDEEMED_META, ver.verVouchers); } catch (_) {}
   try { vouchersOk = !!readChunkedCacheRaw(cache, "CACHE_VOUCHERS", map.CACHE_VOUCHERS_META, ver.verVouchers); } catch (_) {}
   try { incomeOk = !!readChunkedCacheRaw(cache, "CACHE_INCOME", map.CACHE_INCOME_META, ver.verIncome); } catch (_) {}
 
@@ -3083,7 +3252,7 @@ function getCacheHealthStatus() {
   const now = Date.now();
   const partAgesSec = {};
   let oldestTs = null;
-  ["core", "banks", "stagingRedeemed", "vouchers", "income"].forEach(k => {
+  KEEPALIVE_PART_KEYS.forEach(k => {
     const ts = kaMeta.p[k];
     if (Number.isFinite(ts) && ts > 0) {
       partAgesSec[k] = Math.round(Math.max(0, now - ts) / 1000);
@@ -3111,8 +3280,15 @@ function getCacheHealthStatus() {
   const sp = ver.scriptProps || {};
   return {
     success: true,
-    allHot: coreOk && banksOk && srOk && vouchersOk && incomeOk,
-    partitions: { core: coreOk, banks: banksOk, stagingRedeemed: srOk, vouchers: vouchersOk, income: incomeOk },
+    allHot: coreOk && banksOk && stagingOk && redeemedOk && vouchersOk && incomeOk,
+    partitions: {
+      core: coreOk,
+      banks: banksOk,
+      staging: stagingOk,
+      redeemed: redeemedOk,
+      vouchers: vouchersOk,
+      income: incomeOk
+    },
     versions: { version: ver.version, verCore: ver.verCore, verBanks: ver.verBanks, verVouchers: ver.verVouchers, verIncome: ver.verIncome },
     keepalive: {
       ts: oldestTs,
@@ -3193,9 +3369,15 @@ function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
   if (!newVerInfo || action !== "TAG_CARD") return false;
   const cache = CacheService.getScriptCache();
   try {
-    const metaStr = cache.get("CACHE_VOUCHERS_META");
-    const raw = readChunkedCacheRaw(cache, "CACHE_VOUCHERS", metaStr, newVerInfo.verVouchers - 1);
-    if (!raw) return false;
+    const prevVerVouchers = newVerInfo.verVouchers - 1;
+    const prevVerCore = newVerInfo.verCore - 1;
+    const pMap = cache.getAll([
+      "CACHE_VOUCHERS_META", "CACHE_STAGING", "CACHE_REDEEMED_META",
+      "CACHE_CORE", "CACHE_CARDS_META"
+    ]);
+    const raw = readChunkedCacheRaw(cache, "CACHE_VOUCHERS", pMap.CACHE_VOUCHERS_META, prevVerVouchers);
+    const rawRedeemed = readChunkedCacheRaw(cache, "CACHE_REDEEMED", pMap.CACHE_REDEEMED_META, prevVerVouchers);
+    if (!raw || !rawRedeemed) return false;
 
     const rawCodes = (data.codes || [])
       .concat(data.bookingIds || [])
@@ -3209,9 +3391,8 @@ function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
     const newCard = String(data.cardTag || data.card || "").trim();
     if (!codesSet.size || !newCard) return false;
 
-    const srStr = cache.get("CACHE_STAGING_REDEEMED");
-    const srObj = srStr ? JSON.parse(srStr) : null;
-    if (!srObj || String(srObj.v) !== String(newVerInfo.verVouchers - 1)) return false;
+    const stObj = pMap.CACHE_STAGING ? JSON.parse(pMap.CACHE_STAGING) : null;
+    if (!stObj || String(stObj.v) !== String(prevVerVouchers)) return false;
 
     const matchesTagTarget = function(item) {
       const c = String(item.code || "").replace(/^'/, "").trim().toUpperCase();
@@ -3236,13 +3417,31 @@ function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
       updatedChunks["CACHE_VOUCHERS_" + (c + 1)] = chunkOut;
     }
 
-    (srObj.staging || []).forEach(s => { if (matchesTagTarget(s)) s.card = newCard; });
-    (srObj.redeemed || []).forEach(r => { if (matchesTagTarget(r)) r.card = newCard; });
-    (srObj.unassigned || []).forEach(u => { if (matchesTagTarget(u)) u.card = newCard; });
-    srObj.v = newVerInfo.verVouchers;
-    const nextSr = JSON.stringify(srObj);
-    if (utf8ByteLen(nextSr) >= CACHE_CHUNK_LIMIT) return false;
-    updatedChunks["CACHE_STAGING_REDEEMED"] = nextSr;
+    for (let r = 0; r < rawRedeemed.rawChunks.length; r++) {
+      const rList = JSON.parse(rawRedeemed.rawChunks[r]);
+      let rChanged = false;
+      for (let i = 0; i < rList.length; i++) {
+        if (matchesTagTarget(rList[i])) {
+          rList[i].card = newCard;
+          rChanged = true;
+        }
+      }
+      const rChunkOut = rChanged ? JSON.stringify(rList) : rawRedeemed.rawChunks[r];
+      if (utf8ByteLen(rChunkOut) >= CACHE_CHUNK_LIMIT) return false;
+      updatedChunks["CACHE_REDEEMED_" + (r + 1)] = rChunkOut;
+    }
+
+    (stObj.staging || []).forEach(s => { if (matchesTagTarget(s)) s.card = newCard; });
+    (stObj.unassigned || []).forEach(u => { if (matchesTagTarget(u)) u.card = newCard; });
+    stObj.v = newVerInfo.verVouchers;
+    const nextStaging = JSON.stringify(stObj);
+    if (utf8ByteLen(nextStaging) >= CACHE_CHUNK_LIMIT) return false;
+    updatedChunks["CACHE_STAGING"] = nextStaging;
+    updatedChunks["CACHE_REDEEMED_META"] = JSON.stringify({
+      v: newVerInfo.verVouchers,
+      numChunks: rawRedeemed.rawChunks.length,
+      total: rawRedeemed.meta.total
+    });
     updatedChunks["CACHE_VOUCHERS_META"] = JSON.stringify({
       v: newVerInfo.verVouchers,
       numChunks: raw.rawChunks.length,
@@ -3276,13 +3475,14 @@ function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
         .filter(Boolean)
     );
 
-    const coreStr = cache.get("CACHE_CORE");
-    if (coreStr) {
-      const coreObj = JSON.parse(coreStr);
-      if (!coreObj || String(coreObj.v) !== String(newVerInfo.verCore - 1)) {
-        return false;
-      }
-      if (benefitKeysToFlip.size > 0 && Array.isArray(coreObj.cards)) {
+    const coreRes = readCoreFromCacheMap(cache, pMap, prevVerCore);
+    if (pMap.CACHE_CORE && !coreRes) {
+      return false;
+    }
+    if (coreRes && coreRes.obj) {
+      const coreObj = coreRes.obj;
+      const cardsPatch = function(cardsArr) {
+        if (benefitKeysToFlip.size <= 0 || !Array.isArray(cardsArr)) return;
         const tagStrUpper = newCard.replace(/['\s]/g, "").toUpperCase();
         const tagLast4Match = tagStrUpper.match(/(\d{4})$/);
         const tagLast4 = tagLast4Match ? tagLast4Match[1] : "";
@@ -3294,7 +3494,7 @@ function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
         const expectedType = /CC/.test(tagStrUpper) ? "credit" : (/DC/.test(tagStrUpper) ? "debit" : "");
         const nowStr = formatISTTimestamp(new Date());
         if (tagLast4) {
-          coreObj.cards.forEach(c => {
+          cardsArr.forEach(c => {
             const cNum = String(c.cardNumber || "").replace(/['\s]/g, "");
             const bNorm = String(c.bank || "").toLowerCase();
             const tNorm = String(c.type || "").toLowerCase();
@@ -3302,24 +3502,43 @@ function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
             const bankMatch = !expectedBank || bNorm.includes(expectedBank) || (expectedBank === "baroda" && bNorm.includes("bob"));
             const typeMatch = !expectedType || tNorm.includes(expectedType);
             if (last4Match && bankMatch && typeMatch && c.benefits) {
+              let cardFlipped = false;
               benefitKeysToFlip.forEach(bk => {
-                if (c.benefits[bk] && c.benefits[bk] !== "Not Applicable") {
+                if (c.benefits[bk] && c.benefits[bk] !== "Not Applicable" && c.benefits[bk] !== "Redeemed") {
                   c.benefits[bk] = "Redeemed";
+                  cardFlipped = true;
                 }
               });
-              c.lastUpdated = nowStr;
+              if (cardFlipped) c.lastUpdated = nowStr;
             }
           });
         }
-      }
+      };
+
       coreObj.v = newVerInfo.verCore;
+      if (coreObj.cardsChunked && coreRes.cardsRaw) {
+        for (let k = 0; k < coreRes.cardsRaw.rawChunks.length; k++) {
+          const cList = JSON.parse(coreRes.cardsRaw.rawChunks[k]);
+          cardsPatch(cList);
+          const cOut = JSON.stringify(cList);
+          if (utf8ByteLen(cOut) >= CACHE_CHUNK_LIMIT) return false;
+          updatedChunks["CACHE_CARDS_" + (k + 1)] = cOut;
+        }
+        updatedChunks["CACHE_CARDS_META"] = JSON.stringify({
+          v: newVerInfo.verCore,
+          numChunks: coreRes.cardsRaw.rawChunks.length,
+          total: coreRes.cardsRaw.meta.total
+        });
+      } else {
+        cardsPatch(coreObj.cards);
+      }
       const nextCore = JSON.stringify(coreObj);
       if (utf8ByteLen(nextCore) >= CACHE_CHUNK_LIMIT) return false;
       updatedChunks["CACHE_CORE"] = nextCore;
     }
 
     cache.putAll(updatedChunks, CACHE_TTL_SECONDS);
-    const patchedParts = { vouchers: Date.now(), stagingRedeemed: Date.now() };
+    const patchedParts = { vouchers: Date.now(), staging: Date.now(), redeemed: Date.now() };
     if (updatedChunks.CACHE_CORE) patchedParts.core = Date.now();
     touchKeepaliveMeta(cache, patchedParts);
     return true;
@@ -3635,6 +3854,7 @@ function doGet(e) {
           residualCount++;
         }
       }
+      syncLastUpdatedAfterDummyCleanup();
 
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
@@ -3789,6 +4009,7 @@ function doGet(e) {
           if (num === testOldCard || num === testNewCard) residualCount++;
         }
       });
+      syncLastUpdatedAfterDummyCleanup();
 
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
@@ -3964,6 +4185,7 @@ function doGet(e) {
         residualCount === 0 &&
         !isStillInProperties
       );
+      syncLastUpdatedAfterDummyCleanup();
 
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
@@ -4222,6 +4444,7 @@ function doGet(e) {
       for (let r = 1; r < chargesVals.length; r++) {
         if (String(chargesVals[r][0] || '').trim() === testChargeTitle) residualCount++;
       }
+      syncLastUpdatedAfterDummyCleanup();
 
       const allSafeguardsMet = (saleFound && chargeFound && chargeCommentsMatch && chargeAccountMatch && saleCleaned && chargeCleaned && residualCount === 0);
 
@@ -4462,6 +4685,7 @@ function doGet(e) {
       for (let i = 1; i < finalIRows.length; i++) {
         if (String(finalIRows[i][3] || '').includes(testBid)) residualCount++;
       }
+      syncLastUpdatedAfterDummyCleanup();
 
       const allSafeguardsMet = (foundInNew && !stillInNew && foundInRedeemed && foundInIncome &&
                                 unmarkRestoredToNew && verifiedInNew && unmarkDeletedFromRedeemed &&
@@ -4536,8 +4760,8 @@ function doGet(e) {
         stepsPassed.push("STEP_2_SEED_REDEEMED_TAB_DUMMY");
       }
 
-      // Step 4: Run promoteTombstones(ss)
-      const promoResult = promoteTombstones(ss);
+      // Step 4: Run promoteTombstones(ss, true) under ScriptLock
+      const promoResult = promoteTombstones(ss, true);
       stepsPassed.push("STEP_3_EXECUTE_PROMOTE_TOMBSTONES");
 
       // Step 5: Verify records exist in Deleted_Tombstones and numeric voucher codes are not mangled
@@ -4582,6 +4806,7 @@ function doGet(e) {
         const bid = String(tVals3[i][0] || '').trim();
         if (bid === testBidNew || bid === testBidRed) residualCount++;
       }
+      syncLastUpdatedAfterDummyCleanup();
 
       const allSafeguardsMet = (foundNewInTomb && foundRedInTomb && purgedFromSource && residualCount === 0 && preservedNumericCode && defbaaRepaired);
 
@@ -5488,6 +5713,7 @@ function doGet(e) {
           } catch (_) {}
         }
       }
+      const preVerBanks = readPartitionVersionsFast().verBanks;
       const fetched = fetchSheetsRowsWithFallback(n => n === "Bank Accounts", null, e.parameter.fallback === "spreadsheet");
       if (!fetched.items.length) {
         ensureSystemTabsExistLocked();
@@ -5497,10 +5723,13 @@ function doGet(e) {
       }
       const accounts = parseBankAccountsRows(fetched.items[0].rows);
       try {
-        const bankPayload = JSON.stringify({ v: versionInfo.verBanks, accounts: accounts });
-        if (utf8ByteLen(bankPayload) < CACHE_CHUNK_LIMIT) {
-          cache.put("CACHE_BANKS", bankPayload, CACHE_TTL_SECONDS);
-          touchKeepaliveMeta(cache, { banks: Date.now() });
+        const postVerBanks = readPartitionVersionsFast().verBanks;
+        if (preVerBanks === postVerBanks) {
+          const bankPayload = JSON.stringify({ v: postVerBanks, accounts: accounts });
+          if (utf8ByteLen(bankPayload) < CACHE_CHUNK_LIMIT) {
+            cache.put("CACHE_BANKS", bankPayload, CACHE_TTL_SECONDS);
+            touchKeepaliveMeta(cache, { banks: Date.now() });
+          }
         }
       } catch (_) {}
       return ContentService.createTextOutput(JSON.stringify({ success: true, count: accounts.length, accounts: accounts, source: fetched.source })).setMimeType(ContentService.MimeType.JSON);
@@ -5529,15 +5758,15 @@ function doGet(e) {
       const cache = CacheService.getScriptCache();
       const versionInfo = getDataVersionInfo(null, bypass);
       if (!bypass) {
-        const srStr = cache.get("CACHE_STAGING_REDEEMED");
-        if (srStr) {
+        const stStr = cache.get("CACHE_STAGING");
+        if (stStr) {
           try {
-            const parsedSR = JSON.parse(srStr);
-            if (parsedSR && String(parsedSR.v) === String(versionInfo.verVouchers) && Array.isArray(parsedSR.staging)) {
+            const parsedSt = JSON.parse(stStr);
+            if (parsedSt && String(parsedSt.v) === String(versionInfo.verVouchers) && Array.isArray(parsedSt.staging)) {
               return ContentService.createTextOutput(JSON.stringify({
                 success: true,
                 action: "GET_INGESTED_ONLY",
-                staging: parsedSR.staging,
+                staging: parsedSt.staging,
                 cached: true,
                 lastUpdated: formatISTTimestamp(new Date())
               })).setMimeType(ContentService.MimeType.JSON);
@@ -5562,7 +5791,7 @@ function doGet(e) {
       const versionInfo = getDataVersionInfo(null, bypass);
       const clientTimestamp = Number(e.parameter.since || 0);
       const clientVersion = Number(e.parameter.version || 0);
-      const notModified = !bypass && (
+      const notModified = !bypass && !versionInfo.driveCheckSkipped && (
         clientVersion > 0
           ? (clientVersion === versionInfo.version)
           : (clientTimestamp > 0 && Math.abs(versionInfo.lastUpdated - clientTimestamp) < 1000)
@@ -5640,8 +5869,8 @@ function doGet(e) {
     let versionInfo = getDataVersionInfo(null, bypassCache);
 
     const ifNoneMatchVer = Number(e && e.parameter && e.parameter.if_none_match_version ? e.parameter.if_none_match_version : 0);
-    if (!bypassCache && ifNoneMatchVer > 0 && ifNoneMatchVer === versionInfo.version) {
-      return ContentService.createTextOutput(JSON.stringify({
+    if (!bypassCache && !versionInfo.driveCheckSkipped && ifNoneMatchVer > 0 && ifNoneMatchVer === versionInfo.version) {
+      const notModPayload = {
         success: true,
         notModified: true,
         version: versionInfo.version,
@@ -5650,7 +5879,17 @@ function doGet(e) {
         verVouchers: versionInfo.verVouchers,
         verIncome: versionInfo.verIncome,
         lastUpdated: versionInfo.lastUpdated
-      })).setMimeType(ContentService.MimeType.JSON);
+      };
+      try {
+        const warmSt = cache.get("CACHE_STAGING");
+        if (warmSt) {
+          const parsedWarmSt = JSON.parse(warmSt);
+          if (parsedWarmSt && String(parsedWarmSt.v) === String(versionInfo.verVouchers) && Array.isArray(parsedWarmSt.staging)) {
+            notModPayload.staging = parsedWarmSt.staging;
+          }
+        }
+      } catch (_) {}
+      return ContentService.createTextOutput(JSON.stringify(notModPayload)).setMimeType(ContentService.MimeType.JSON);
     }
 
     // Partitioned Parallel Cold Endpoint (fallback for when full-sheet read runs in parallel domains)
@@ -5663,18 +5902,18 @@ function doGet(e) {
 
       if (!bypassCache) {
         if (part === "core") {
-          const coreMap = cache.getAll(["CACHE_CORE", "CACHE_BANKS"]);
+          const coreMap = cache.getAll(["CACHE_CORE", "CACHE_CARDS_META", "CACHE_BANKS"]);
           try {
-            const cObj = coreMap.CACHE_CORE ? JSON.parse(coreMap.CACHE_CORE) : null;
+            const coreRes = readCoreFromCacheMap(cache, coreMap, versionInfo.verCore);
             const bObj = coreMap.CACHE_BANKS ? JSON.parse(coreMap.CACHE_BANKS) : null;
-            if (cObj && String(cObj.v) === String(versionInfo.verCore) && bObj && String(bObj.v) === String(versionInfo.verBanks)) {
-              return ContentService.createTextOutput(JSON.stringify({
+            if (coreRes && bObj && String(bObj.v) === String(versionInfo.verBanks)) {
+              const cObj = coreRes.obj;
+              const coreHead = JSON.stringify({
                 success: true,
                 part: "core",
                 cached: true,
                 sheetUrl: cObj.sheetUrl,
                 cooldowns: cObj.cooldowns || [],
-                cards: cObj.cards || [],
                 bankAccounts: bObj.accounts || [],
                 systemStatus: cObj.systemStatus || {},
                 version: versionInfo.version,
@@ -5683,22 +5922,24 @@ function doGet(e) {
                 verVouchers: versionInfo.verVouchers,
                 verIncome: versionInfo.verIncome,
                 lastUpdated: versionInfo.lastUpdated
-              })).setMimeType(ContentService.MimeType.JSON);
+              });
+              const cardsArrStr = coreRes.cardsRaw ? spliceJsonArrayChunks(coreRes.cardsRaw.rawChunks) : JSON.stringify(cObj.cards || []);
+              return ContentService.createTextOutput(coreHead.slice(0, -1) + ',"cards":' + cardsArrStr + '}').setMimeType(ContentService.MimeType.JSON);
             }
           } catch (_) {}
         } else if (part === "staging_income") {
-          const siMap = cache.getAll(["CACHE_STAGING_REDEEMED", "CACHE_INCOME_META"]);
+          const siMap = cache.getAll(["CACHE_STAGING", "CACHE_REDEEMED_META", "CACHE_INCOME_META"]);
           try {
-            const srObj = siMap.CACHE_STAGING_REDEEMED ? JSON.parse(siMap.CACHE_STAGING_REDEEMED) : null;
+            const stObj = siMap.CACHE_STAGING ? JSON.parse(siMap.CACHE_STAGING) : null;
+            const rRaw = readChunkedCacheRaw(cache, "CACHE_REDEEMED", siMap.CACHE_REDEEMED_META, versionInfo.verVouchers);
             const iRaw = readChunkedCacheRaw(cache, "CACHE_INCOME", siMap.CACHE_INCOME_META, versionInfo.verIncome);
-            if (srObj && String(srObj.v) === String(versionInfo.verVouchers) && Array.isArray(srObj.unassigned) && iRaw) {
+            if (stObj && String(stObj.v) === String(versionInfo.verVouchers) && Array.isArray(stObj.unassigned) && rRaw && iRaw) {
               const jsonOut = JSON.stringify({
                 success: true,
                 part: "staging_income",
                 cached: true,
-                staging: srObj.staging || [],
-                redeemed: srObj.redeemed || [],
-                unassigned: srObj.unassigned || [],
+                staging: stObj.staging || [],
+                unassigned: stObj.unassigned || [],
                 version: versionInfo.version,
                 verCore: versionInfo.verCore,
                 verBanks: versionInfo.verBanks,
@@ -5710,8 +5951,9 @@ function doGet(e) {
                 allTime: iRaw.meta.allTime || { gross: 0, charges: 0, net: 0, count: 0 },
                 byYear: iRaw.meta.byYear || {}
               });
+              const redeemedArrStr = spliceJsonArrayChunks(rRaw.rawChunks);
               const ledgerArrStr = spliceJsonArrayChunks(iRaw.rawChunks);
-              const fullStr = jsonOut.slice(0, -1) + ',"income":' + incomeHead.slice(0, -1) + ',"ledger":' + ledgerArrStr + '}}';
+              const fullStr = jsonOut.slice(0, -1) + ',"redeemed":' + redeemedArrStr + ',"income":' + incomeHead.slice(0, -1) + ',"ledger":' + ledgerArrStr + '}}';
               return ContentService.createTextOutput(fullStr).setMimeType(ContentService.MimeType.JSON);
             }
           } catch (_) {}
@@ -5785,7 +6027,7 @@ function doGet(e) {
           if (part === "core") {
             storePartitionCaches(cache, postVer, { saveCore: true, saveBanks: true }, parsed);
           } else if (part === "staging_income") {
-            storePartitionCaches(cache, postVer, { saveIncome: true, saveStagingRedeemed: true }, parsed);
+            storePartitionCaches(cache, postVer, { saveIncome: true, saveStaging: true }, parsed);
           } else if (part === "brands") {
             try {
               const bkStr = JSON.stringify({ v: postVer.verVouchers, vouchers: parsed.vouchers });
@@ -5800,7 +6042,8 @@ function doGet(e) {
           bucket: bucket,
           buckets: buckets,
           source: fetched.source,
-          version: postVer.version,
+          cacheUnsafe: !verMatched,
+          version: verMatched ? postVer.version : 0,
           verCore: postVer.verCore,
           verBanks: postVer.verBanks,
           verVouchers: postVer.verVouchers,
@@ -5828,27 +6071,35 @@ function doGet(e) {
     let coreValid = false;
     let banksValid = false;
     let vouchersValid = false;
-    let srValid = false;
+    let stagingValid = false;
+    let redeemedValid = false;
     let incomeValid = false;
     let cachedCoreObj = null;
+    let cachedCardsRaw = null;
     let cachedBanksObj = null;
     let cachedIncomeRaw = null;
     let cachedIncomeLegacy = null;
-    let cachedSRObj = null;
+    let cachedStagingObj = null;
+    let cachedRedeemedRaw = null;
     let cachedVouchersRaw = null;
+    let cachedCardsParsed = [];
+    let cachedRedeemedParsed = [];
     let cachedVouchersParsed = [];
 
     if (!bypassCache) {
-      const initialKeys = ["CACHE_CORE", "CACHE_BANKS", "CACHE_VOUCHERS_META", "CACHE_STAGING_REDEEMED", "CACHE_INCOME_META", "CACHE_INCOME"];
+      const initialKeys = [
+        "CACHE_CORE", "CACHE_CARDS_META", "CACHE_BANKS",
+        "CACHE_STAGING", "CACHE_REDEEMED_META", "CACHE_VOUCHERS_META",
+        "CACHE_INCOME_META", "CACHE_INCOME"
+      ];
       const cachedMap = cache.getAll(initialKeys);
 
       try {
-        if (cachedMap.CACHE_CORE) {
-          const parsedCore = JSON.parse(cachedMap.CACHE_CORE);
-          if (parsedCore && parsedCore.v !== undefined && String(parsedCore.v) === String(versionInfo.verCore)) {
-            cachedCoreObj = parsedCore;
-            coreValid = true;
-          }
+        const coreRes = readCoreFromCacheMap(cache, cachedMap, versionInfo.verCore);
+        if (coreRes) {
+          cachedCoreObj = coreRes.obj;
+          cachedCardsRaw = coreRes.cardsRaw;
+          coreValid = true;
         }
       } catch (_) {}
 
@@ -5876,28 +6127,33 @@ function doGet(e) {
       } catch (_) {}
 
       try {
-        if (cachedMap.CACHE_STAGING_REDEEMED) {
-          const parsedSR = JSON.parse(cachedMap.CACHE_STAGING_REDEEMED);
-          if (parsedSR && parsedSR.v !== undefined && String(parsedSR.v) === String(versionInfo.verVouchers)) {
-            cachedSRObj = parsedSR;
-            srValid = true;
+        if (cachedMap.CACHE_STAGING) {
+          const parsedSt = JSON.parse(cachedMap.CACHE_STAGING);
+          if (parsedSt && parsedSt.v !== undefined && String(parsedSt.v) === String(versionInfo.verVouchers)) {
+            cachedStagingObj = parsedSt;
+            stagingValid = true;
           }
+        }
+      } catch (_) {}
+
+      try {
+        if (cachedMap.CACHE_REDEEMED_META) {
+          cachedRedeemedRaw = readChunkedCacheRaw(cache, "CACHE_REDEEMED", cachedMap.CACHE_REDEEMED_META, versionInfo.verVouchers);
+          if (cachedRedeemedRaw) redeemedValid = true;
         }
       } catch (_) {}
 
       try {
         if (cachedMap.CACHE_VOUCHERS_META) {
           cachedVouchersRaw = readChunkedCacheRaw(cache, "CACHE_VOUCHERS", cachedMap.CACHE_VOUCHERS_META, versionInfo.verVouchers);
-          if (cachedVouchersRaw) {
-            vouchersValid = true;
-          }
+          if (cachedVouchersRaw) vouchersValid = true;
         }
       } catch (cacheParseErr) {
         console.warn("Corrupted CacheService data, rebuilding partition:", cacheParseErr.message);
       }
 
-      if (coreValid && banksValid && vouchersValid && srValid && incomeValid) {
-        let unassignedArr = Array.isArray(cachedSRObj.unassigned) ? cachedSRObj.unassigned : null;
+      if (coreValid && banksValid && vouchersValid && stagingValid && redeemedValid && incomeValid) {
+        let unassignedArr = Array.isArray(cachedStagingObj.unassigned) ? cachedStagingObj.unassigned : null;
         if (!unassignedArr) {
           cachedVouchersParsed = JSON.parse(spliceJsonArrayChunks(cachedVouchersRaw.rawChunks));
           unassignedArr = cachedVouchersParsed.filter(v => v.brand === "Unassigned");
@@ -5906,12 +6162,11 @@ function doGet(e) {
           sheetUrl: cachedCoreObj.sheetUrl || ("https://docs.google.com/spreadsheets/d/" + SPREADSHEET_ID + "/edit"),
           unassigned: unassignedArr,
           cooldowns: cachedCoreObj.cooldowns || [],
-          cards: cachedCoreObj.cards || [],
           bankAccounts: cachedBanksObj.accounts || [],
           systemStatus: cachedCoreObj.systemStatus || {},
-          staging: cachedSRObj.staging || [],
-          redeemed: cachedSRObj.redeemed || [],
-          version: versionInfo.version,
+          staging: cachedStagingObj.staging || [],
+          cacheUnsafe: !!versionInfo.driveCheckSkipped,
+          version: versionInfo.driveCheckSkipped ? 0 : versionInfo.version,
           verCore: versionInfo.verCore,
           verBanks: versionInfo.verBanks,
           verVouchers: versionInfo.verVouchers,
@@ -5919,6 +6174,8 @@ function doGet(e) {
           lastUpdated: versionInfo.lastUpdated,
           cached: true
         });
+        const cardsArrStr = cachedCardsRaw ? spliceJsonArrayChunks(cachedCardsRaw.rawChunks) : JSON.stringify(cachedCoreObj.cards || []);
+        const redeemedArrStr = spliceJsonArrayChunks(cachedRedeemedRaw.rawChunks);
         const vouchersArrStr = spliceJsonArrayChunks(cachedVouchersRaw.rawChunks);
         let incomeJsonStr;
         if (cachedIncomeRaw) {
@@ -5930,10 +6187,29 @@ function doGet(e) {
         } else {
           incomeJsonStr = JSON.stringify(cachedIncomeLegacy || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] });
         }
-        const combinedStr = headJson.slice(0, -1) + ',"vouchers":' + vouchersArrStr + ',"income":' + incomeJsonStr + "}";
+        const combinedStr = headJson.slice(0, -1)
+          + ',"cards":' + cardsArrStr
+          + ',"redeemed":' + redeemedArrStr
+          + ',"vouchers":' + vouchersArrStr
+          + ',"income":' + incomeJsonStr + "}";
         return ContentService.createTextOutput(combinedStr).setMimeType(ContentService.MimeType.JSON);
       }
-      if (vouchersValid && cachedVouchersRaw && cachedVouchersParsed.length === 0) {
+
+      if (coreValid && cachedCoreObj) {
+        try {
+          cachedCardsParsed = cachedCardsRaw ? JSON.parse(spliceJsonArrayChunks(cachedCardsRaw.rawChunks)) : (cachedCoreObj.cards || []);
+        } catch (_) {
+          coreValid = false;
+        }
+      }
+      if (redeemedValid && cachedRedeemedRaw) {
+        try {
+          cachedRedeemedParsed = JSON.parse(spliceJsonArrayChunks(cachedRedeemedRaw.rawChunks));
+        } catch (_) {
+          redeemedValid = false;
+        }
+      }
+      if (vouchersValid && cachedVouchersRaw) {
         try {
           cachedVouchersParsed = JSON.parse(spliceJsonArrayChunks(cachedVouchersRaw.rawChunks));
         } catch (_) {
@@ -5945,10 +6221,10 @@ function doGet(e) {
       invalidateAppCache();
     }
 
-    const needCore = bypassCache || !coreValid;
-    const needBanks = bypassCache || !banksValid;
-    const needVouchers = bypassCache || !(vouchersValid && srValid);
-    const needIncome = bypassCache || !incomeValid;
+    let needCore = bypassCache || !coreValid;
+    let needBanks = bypassCache || !banksValid;
+    let needVouchers = bypassCache || !(vouchersValid && stagingValid && redeemedValid);
+    let needIncome = bypassCache || !incomeValid;
 
     let cachedIncomeParsed = cachedIncomeLegacy;
     if (!needIncome && !cachedIncomeParsed && cachedIncomeRaw) {
@@ -5963,10 +6239,11 @@ function doGet(e) {
 
     let finalResult = null;
     let cacheSafeCore = true, cacheSafeBanks = true, cacheSafeVouchers = true, cacheSafeIncome = true;
+    let allConverged = true;
     let finalVerInfo = versionInfo;
 
     for (let attempt = 0; attempt < 2; attempt++) {
-      const preVer = readPartitionVersionsFast();
+      let preVer = readPartitionVersionsFast();
       const fetched = fetchSheetsRowsWithFallback(function(name) {
         const p = classifySheetPartition(name);
         if (p === "CORE") return needCore;
@@ -5981,6 +6258,7 @@ function doGet(e) {
       const missingBankTab = needBanks && !fetchedNames.has("Bank Accounts");
       if (missingCoreTab || missingBankTab) {
         if (ensureSystemTabsExistLocked()) {
+          preVer = readPartitionVersionsFast();
           // Re-fetch newly initialized system tabs so empty arrays are never cached
           const reFetched = fetchSheetsRowsWithFallback(function(name) {
             const p = classifySheetPartition(name);
@@ -6007,25 +6285,43 @@ function doGet(e) {
       cacheSafeBanks = !needBanks || (preVer.verBanks === postVer.verBanks);
       cacheSafeVouchers = !needVouchers || (preVer.verVouchers === postVer.verVouchers);
       cacheSafeIncome = !needIncome || (preVer.verIncome === postVer.verIncome);
+
+      // Verify pre-cached slices (!need*) are ALSO still at postVer so we never serve torn mixed snapshots
+      const cachedCoreMatches = needCore || (cachedCoreObj && String(cachedCoreObj.v) === String(postVer.verCore));
+      const cachedBanksMatches = needBanks || (cachedBanksObj && String(cachedBanksObj.v) === String(postVer.verBanks));
+      const cachedVouchersMatches = needVouchers || (cachedStagingObj && String(cachedStagingObj.v) === String(postVer.verVouchers));
+      const cachedIncomeVer = cachedIncomeRaw ? (cachedIncomeRaw.meta && cachedIncomeRaw.meta.v) : null;
+      const cachedIncomeMatches = needIncome || (cachedIncomeRaw
+        ? String(cachedIncomeVer) === String(postVer.verIncome)
+        : (cachedIncomeParsed && versionInfo.verIncome === postVer.verIncome));
+
+      if (!cachedCoreMatches) needCore = true;
+      if (!cachedBanksMatches) needBanks = true;
+      if (!cachedVouchersMatches) needVouchers = true;
+      if (!cachedIncomeMatches) needIncome = true;
+
+      allConverged = cacheSafeCore && cacheSafeBanks && cacheSafeVouchers && cacheSafeIncome
+        && cachedCoreMatches && cachedBanksMatches && cachedVouchersMatches && cachedIncomeMatches;
       finalVerInfo = postVer;
 
-      if ((!cacheSafeCore || !cacheSafeBanks || !cacheSafeVouchers || !cacheSafeIncome) && attempt === 0) {
+      if (!allConverged && attempt === 0) {
         continue;
       }
 
-      const cachedUnassigned = !needVouchers ? (Array.isArray(cachedSRObj.unassigned) ? cachedSRObj.unassigned : cachedVouchersParsed.filter(v => v.brand === "Unassigned")) : [];
+      const cachedUnassigned = !needVouchers ? (Array.isArray(cachedStagingObj.unassigned) ? cachedStagingObj.unassigned : cachedVouchersParsed.filter(v => v.brand === "Unassigned")) : [];
       finalResult = {
         sheetUrl: (needCore ? parsed.sheetUrl : (cachedCoreObj && cachedCoreObj.sheetUrl)) || parsed.sheetUrl,
         unassigned: needVouchers ? parsed.unassigned : cachedUnassigned,
-        cooldowns: needCore ? parsed.cooldowns : (cachedCoreObj.cooldowns || []),
+        cooldowns: needCore ? parsed.cooldowns : ((cachedCoreObj && cachedCoreObj.cooldowns) || []),
         vouchers: needVouchers ? parsed.vouchers : cachedVouchersParsed,
-        redeemed: needVouchers ? parsed.redeemed : (cachedSRObj.redeemed || []),
-        cards: needCore ? parsed.cards : (cachedCoreObj.cards || []),
-        bankAccounts: needBanks ? parsed.bankAccounts : (cachedBanksObj.accounts || []),
-        staging: needVouchers ? parsed.staging : (cachedSRObj.staging || []),
+        redeemed: needVouchers ? parsed.redeemed : cachedRedeemedParsed,
+        cards: needCore ? parsed.cards : cachedCardsParsed,
+        bankAccounts: needBanks ? parsed.bankAccounts : ((cachedBanksObj && cachedBanksObj.accounts) || []),
+        staging: needVouchers ? parsed.staging : ((cachedStagingObj && cachedStagingObj.staging) || []),
         income: needIncome ? parsed.income : (cachedIncomeParsed || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] }),
-        systemStatus: needCore ? parsed.systemStatus : (cachedCoreObj.systemStatus || {}),
-        version: postVer.version,
+        systemStatus: needCore ? parsed.systemStatus : ((cachedCoreObj && cachedCoreObj.systemStatus) || {}),
+        cacheUnsafe: !allConverged || !!versionInfo.driveCheckSkipped,
+        version: (allConverged && !versionInfo.driveCheckSkipped) ? postVer.version : 0,
         verCore: postVer.verCore,
         verBanks: postVer.verBanks,
         verVouchers: postVer.verVouchers,
@@ -6036,13 +6332,15 @@ function doGet(e) {
       break;
     }
 
-    storePartitionCaches(cache, finalVerInfo, {
-      saveCore: (needCore || bypassCache) && cacheSafeCore,
-      saveBanks: (needBanks || bypassCache) && cacheSafeBanks,
-      saveVouchers: (needVouchers || bypassCache) && cacheSafeVouchers,
-      saveStagingRedeemed: (needVouchers || bypassCache) && cacheSafeVouchers,
-      saveIncome: (needIncome || bypassCache) && cacheSafeIncome
-    }, finalResult);
+    if (allConverged) {
+      storePartitionCaches(cache, finalVerInfo, {
+        saveCore: (needCore || bypassCache) && cacheSafeCore,
+        saveBanks: (needBanks || bypassCache) && cacheSafeBanks,
+        saveVouchers: (needVouchers || bypassCache) && cacheSafeVouchers,
+        saveStaging: (needVouchers || bypassCache) && cacheSafeVouchers,
+        saveIncome: (needIncome || bypassCache) && cacheSafeIncome
+      }, finalResult);
+    }
 
     return ContentService.createTextOutput(JSON.stringify(finalResult)).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
@@ -6323,7 +6621,22 @@ function doPost(e) {
         UNMARK_INGESTED_SALE: ['INCOME', 'VOUCHERS'],
         UNMARK_VOUCHER_SALE: ['INCOME', 'VOUCHERS']
       };
-      const lockedOut = (function() {
+      const baseTargetParts = ACTION_PARTITIONS[data.action] || ['CORE', 'BANKS', 'VOUCHERS', 'INCOME'];
+      let manualEditBeforeWrite = false;
+      if (baseTargetParts.length < 4) {
+        try {
+          const preVerLock = readPartitionVersionsFast();
+          const driveUpdatedPre = DriveApp.getFileById(SPREADSHEET_ID).getLastUpdated().getTime();
+          if (driveUpdatedPre > (preVerLock.lastUpdated + getManualDriveGraceMs(preVerLock.lastScriptWriteMs, Date.now()))) {
+            manualEditBeforeWrite = true;
+          }
+        } catch (_) {}
+      }
+      const effectiveTargetParts = manualEditBeforeWrite ? ['CORE', 'BANKS', 'VOUCHERS', 'INCOME'] : baseTargetParts;
+
+      let lockedOut = null;
+      try {
+        lockedOut = (function() {
 
       // 1C. Approve Staged Green Vouchers from "New" Tab to Canonical Brand Tabs (Dual-Identifier Matching & Booking ID Idempotency)
       if (data.action === "APPROVE_STAGING") {
@@ -8702,17 +9015,24 @@ function doPost(e) {
     return ContentService.createTextOutput(JSON.stringify({
       error: `Unknown or unhandled action: "${data.action || 'undefined'}"`
     })).setMimeType(ContentService.MimeType.JSON);
-      })();
+        })();
+      } catch (innerErr) {
+        // Mid-action exception may follow partial Sheet mutations: invalidate and bump cleanly
+        try { SpreadsheetApp.flush(); } catch (_) {}
+        bumpDataVersion(effectiveTargetParts);
+        throw innerErr;
+      }
 
       try {
         const parsed = lockedOut && typeof lockedOut.getContent === 'function' ? JSON.parse(lockedOut.getContent()) : null;
         if (parsed && !parsed.error && parsed.success !== false && !(data.action === 'PROMOTE_TOMBSTONES' && parsed.promotedCount === 0)) {
-          const targetParts = ACTION_PARTITIONS[data.action] || ['CORE', 'BANKS', 'VOUCHERS', 'INCOME'];
-          const newVerInfo = bumpDataVersion(targetParts, { skipCacheInvalidate: true });
-          const patched = newVerInfo ? patchCacheAfterMutation(data.action, data, parsed, newVerInfo) : false;
+          const newVerInfo = bumpDataVersion(effectiveTargetParts, { skipCacheInvalidate: true });
+          const patched = (!manualEditBeforeWrite && newVerInfo) ? patchCacheAfterMutation(data.action, data, parsed, newVerInfo) : false;
           if (!patched) {
-            invalidateAppCache(targetParts);
+            invalidateAppCache(effectiveTargetParts);
           }
+        } else if (manualEditBeforeWrite) {
+          bumpDataVersion(['CORE', 'BANKS', 'VOUCHERS', 'INCOME']);
         }
       } catch (_) {
         bumpDataVersion();

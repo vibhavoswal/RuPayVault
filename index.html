@@ -32,18 +32,31 @@
           var parsedUncomm = JSON.parse(rawUncomm);
           if (Array.isArray(parsedUncomm) && parsedUncomm.length > 0) return;
         }
+        var hasActiveJournal = false;
+        try {
+          var rawJournal = localStorage.getItem('rupay_universal_mutation_journal');
+          if (rawJournal) {
+            var jList = JSON.parse(rawJournal);
+            var jNow = Date.now();
+            hasActiveJournal = Array.isArray(jList) && jList.some(function(item) { return item && item.expiresAt > jNow; });
+          }
+        } catch (_) {}
         var cachedVer = Number(localStorage.getItem('rupay_remote_version') || sessionStorage.getItem('rupay_remote_version') || 0);
-        var schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '3';
+        var schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '4';
         var hasAllEncCaches = !!(
+          localStorage.getItem('rupay_vault_salt') &&
           localStorage.getItem('rupay_vault_encrypted_cache') &&
           localStorage.getItem('rupay_staging_encrypted_cache') &&
           localStorage.getItem('rupay_cards_encrypted_cache') &&
-          localStorage.getItem('rupay_income_encrypted_cache')
+          localStorage.getItem('rupay_accounts_encrypted_cache') &&
+          localStorage.getItem('rupay_income_encrypted_cache') &&
+          localStorage.getItem('rupay_bank_accounts_encrypted_cache')
         );
-        var canCond = !!(schemaOk && cachedVer > 0 && hasAllEncCaches);
+        var canCond = !!(schemaOk && cachedVer > 0 && hasAllEncCaches && !hasActiveJournal);
         var p = new URLSearchParams();
         p.set('token', activeToken);
         p.set('ingest', 'false');
+        p.set('_cb', String(Date.now()));
         if (canCond) {
           p.set('if_none_match_version', String(cachedVer));
         }
@@ -4011,7 +4024,7 @@
 
       <!-- Footer -->
       <div class="pt-3 border-t border-[var(--theme-border)] flex items-center justify-between text-xs">
-        <span class="text-[10px] font-mono-apple text-[var(--theme-text-sub)]">Session 7d TTL · v3</span>
+        <span class="text-[10px] font-mono-apple text-[var(--theme-text-sub)]">Session 7d TTL · v4</span>
         <button onclick="closeNavDrawer(); lockVaultManual();" class="px-3 py-1.5 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-[#F47A21]/40 text-[#F47A21] font-bold active:scale-95 transition-all text-xs flex items-center gap-1.5">
           <svg aria-hidden="true" class="w-3.5 h-3.5 text-[#F47A21]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
           <span>Lock Vault</span>
@@ -4298,32 +4311,67 @@
       return dec.decode(decrypted);
     }
 
+    // Sequential L2 write queue per store prevents out-of-order WebCrypto overwrites
+    const __l2SaveQueues = new Map();
+    function enqueueL2Save(storeKey, taskFn) {
+      const prev = __l2SaveQueues.get(storeKey) || Promise.resolve();
+      const next = prev.catch(() => {}).then(() => taskFn());
+      __l2SaveQueues.set(storeKey, next);
+      next.finally(() => {
+        if (__l2SaveQueues.get(storeKey) === next) __l2SaveQueues.delete(storeKey);
+      });
+      return next;
+    }
+
+    window.__l2LoadStates = {
+      vouchers: false,
+      cards: false,
+      accounts: false,
+      staging: false,
+      income: false,
+      bankAccounts: false
+    };
+
     // Save vouchers to AES-GCM encrypted cache in localStorage
     async function saveEncryptedVouchers(vouchers, options = {}) {
-      try {
-        if (!securityState.cryptoKey) return false;
-        const serialized = JSON.stringify(vouchers);
-        const encrypted = await encryptWithKey(securityState.cryptoKey, serialized);
-        localStorage.setItem('rupay_vault_encrypted_cache', JSON.stringify(encrypted));
-        localStorage.removeItem('rupay_vouchers_cache'); // Clear legacy plaintext cache
-        if (!options.skipL1) persistL1ViewCache();
-        return true;
-      } catch (err) {
-        console.warn("Failed to save encrypted cache:", err);
-        return false;
-      }
+      const keySnap = securityState.cryptoKey;
+      const serialized = JSON.stringify(vouchers || []);
+      return enqueueL2Save('vouchers', async () => {
+        try {
+          const key = securityState.cryptoKey || keySnap;
+          if (!key) return false;
+          const encrypted = await encryptWithKey(key, serialized);
+          localStorage.setItem('rupay_vault_encrypted_cache', JSON.stringify(encrypted));
+          localStorage.removeItem('rupay_vouchers_cache'); // Clear legacy plaintext cache
+          window.__l2LoadStates.vouchers = true;
+          if (!options.skipL1) persistL1ViewCache();
+          return true;
+        } catch (err) {
+          console.warn("Failed to save encrypted cache:", err);
+          return false;
+        }
+      });
     }
 
     // Load and decrypt vouchers from cache
     async function loadEncryptedVouchers() {
       try {
         const cached = localStorage.getItem('rupay_vault_encrypted_cache');
-        if (!cached || !securityState.cryptoKey) return null;
+        if (!cached || !securityState.cryptoKey) {
+          window.__l2LoadStates.vouchers = false;
+          return null;
+        }
         const parsed = JSON.parse(cached);
         const decryptedJson = await decryptWithKey(securityState.cryptoKey, parsed);
         const vouchers = JSON.parse(decryptedJson);
-        return Array.isArray(vouchers) ? vouchers : null;
+        if (Array.isArray(vouchers)) {
+          window.__l2LoadStates.vouchers = true;
+          return vouchers;
+        }
+        window.__l2LoadStates.vouchers = false;
+        return null;
       } catch (err) {
+        window.__l2LoadStates.vouchers = false;
         console.warn("Encrypted cache decryption failed:", err);
         return null;
       }
@@ -4331,30 +4379,44 @@
 
     // Save cards to AES-GCM encrypted cache in localStorage
     async function saveEncryptedCards(cards, options = {}) {
-      try {
-        if (!securityState.cryptoKey) return false;
-        const serialized = JSON.stringify(cards || []);
-        const encrypted = await encryptWithKey(securityState.cryptoKey, serialized);
-        localStorage.setItem('rupay_cards_encrypted_cache', JSON.stringify(encrypted));
-        localStorage.removeItem('rupay_cards_cache'); // Clear legacy plaintext cache
-        if (!options.skipL1) persistL1ViewCache();
-        return true;
-      } catch (err) {
-        console.warn("Failed to save encrypted cards cache:", err);
-        return false;
-      }
+      const keySnap = securityState.cryptoKey;
+      const serialized = JSON.stringify(cards || []);
+      return enqueueL2Save('cards', async () => {
+        try {
+          const key = securityState.cryptoKey || keySnap;
+          if (!key) return false;
+          const encrypted = await encryptWithKey(key, serialized);
+          localStorage.setItem('rupay_cards_encrypted_cache', JSON.stringify(encrypted));
+          localStorage.removeItem('rupay_cards_cache'); // Clear legacy plaintext cache
+          window.__l2LoadStates.cards = true;
+          if (!options.skipL1) persistL1ViewCache();
+          return true;
+        } catch (err) {
+          console.warn("Failed to save encrypted cards cache:", err);
+          return false;
+        }
+      });
     }
 
     // Load and decrypt cards from cache
     async function loadEncryptedCards() {
       try {
         const cached = localStorage.getItem('rupay_cards_encrypted_cache');
-        if (!cached || !securityState.cryptoKey) return null;
+        if (!cached || !securityState.cryptoKey) {
+          window.__l2LoadStates.cards = false;
+          return null;
+        }
         const parsed = JSON.parse(cached);
         const decryptedJson = await decryptWithKey(securityState.cryptoKey, parsed);
         const cards = JSON.parse(decryptedJson);
-        return Array.isArray(cards) ? cards : null;
+        if (Array.isArray(cards)) {
+          window.__l2LoadStates.cards = true;
+          return cards;
+        }
+        window.__l2LoadStates.cards = false;
+        return null;
       } catch (err) {
+        window.__l2LoadStates.cards = false;
         console.warn("Encrypted cards cache decryption failed:", err);
         return null;
       }
@@ -4362,39 +4424,50 @@
 
     // Save accounts to AES-GCM encrypted cache in localStorage
     async function saveEncryptedAccounts(accounts, options = {}) {
-      try {
-        if (!securityState.cryptoKey) return false;
-        const serialized = JSON.stringify((accounts || []).map(a => ({
-          id: a.id,
-          lastRedeemed: a.lastRedeemed ? (a.lastRedeemed instanceof Date ? a.lastRedeemed.toISOString() : a.lastRedeemed) : new Date().toISOString()
-        })));
-        const encrypted = await encryptWithKey(securityState.cryptoKey, serialized);
-        localStorage.setItem('rupay_accounts_encrypted_cache', JSON.stringify(encrypted));
-        localStorage.removeItem('rupay_accounts_cache'); // Clear legacy plaintext cache
-        if (!options.skipL1) persistL1ViewCache();
-        return true;
-      } catch (err) {
-        console.warn("Failed to save encrypted accounts cache:", err);
-        return false;
-      }
+      const keySnap = securityState.cryptoKey;
+      const serialized = JSON.stringify((accounts || []).map(a => ({
+        id: a.id,
+        lastRedeemed: a.lastRedeemed ? (a.lastRedeemed instanceof Date ? a.lastRedeemed.toISOString() : a.lastRedeemed) : new Date().toISOString()
+      })));
+      return enqueueL2Save('accounts', async () => {
+        try {
+          const key = securityState.cryptoKey || keySnap;
+          if (!key) return false;
+          const encrypted = await encryptWithKey(key, serialized);
+          localStorage.setItem('rupay_accounts_encrypted_cache', JSON.stringify(encrypted));
+          localStorage.removeItem('rupay_accounts_cache'); // Clear legacy plaintext cache
+          window.__l2LoadStates.accounts = true;
+          if (!options.skipL1) persistL1ViewCache();
+          return true;
+        } catch (err) {
+          console.warn("Failed to save encrypted accounts cache:", err);
+          return false;
+        }
+      });
     }
 
     // Load and decrypt accounts from cache
     async function loadEncryptedAccounts() {
       try {
         const cached = localStorage.getItem('rupay_accounts_encrypted_cache');
-        if (!cached || !securityState.cryptoKey) return null;
+        if (!cached || !securityState.cryptoKey) {
+          window.__l2LoadStates.accounts = false;
+          return null;
+        }
         const parsed = JSON.parse(cached);
         const decryptedJson = await decryptWithKey(securityState.cryptoKey, parsed);
         const accounts = JSON.parse(decryptedJson);
         if (Array.isArray(accounts)) {
+          window.__l2LoadStates.accounts = true;
           return accounts.map(a => ({
             id: a.id,
             lastRedeemed: new Date(a.lastRedeemed || Date.now())
           }));
         }
+        window.__l2LoadStates.accounts = false;
         return null;
       } catch (err) {
+        window.__l2LoadStates.accounts = false;
         console.warn("Encrypted accounts cache decryption failed:", err);
         return null;
       }
@@ -4402,29 +4475,43 @@
 
     // Save staging (Ingested queue) to AES-GCM encrypted cache in localStorage
     async function saveEncryptedStaging(staging, options = {}) {
-      try {
-        if (!securityState.cryptoKey) return false;
-        const serialized = JSON.stringify(staging || []);
-        const encrypted = await encryptWithKey(securityState.cryptoKey, serialized);
-        localStorage.setItem('rupay_staging_encrypted_cache', JSON.stringify(encrypted));
-        if (!options.skipL1) persistL1ViewCache();
-        return true;
-      } catch (err) {
-        console.warn("Failed to save encrypted staging cache:", err);
-        return false;
-      }
+      const keySnap = securityState.cryptoKey;
+      const serialized = JSON.stringify(staging || []);
+      return enqueueL2Save('staging', async () => {
+        try {
+          const key = securityState.cryptoKey || keySnap;
+          if (!key) return false;
+          const encrypted = await encryptWithKey(key, serialized);
+          localStorage.setItem('rupay_staging_encrypted_cache', JSON.stringify(encrypted));
+          window.__l2LoadStates.staging = true;
+          if (!options.skipL1) persistL1ViewCache();
+          return true;
+        } catch (err) {
+          console.warn("Failed to save encrypted staging cache:", err);
+          return false;
+        }
+      });
     }
 
     // Load and decrypt staging from cache
     async function loadEncryptedStaging() {
       try {
         const cached = localStorage.getItem('rupay_staging_encrypted_cache');
-        if (!cached || !securityState.cryptoKey) return null;
+        if (!cached || !securityState.cryptoKey) {
+          window.__l2LoadStates.staging = false;
+          return null;
+        }
         const parsed = JSON.parse(cached);
         const decryptedJson = await decryptWithKey(securityState.cryptoKey, parsed);
         const staging = JSON.parse(decryptedJson);
-        return Array.isArray(staging) ? staging : null;
+        if (Array.isArray(staging)) {
+          window.__l2LoadStates.staging = true;
+          return staging;
+        }
+        window.__l2LoadStates.staging = false;
+        return null;
       } catch (err) {
+        window.__l2LoadStates.staging = false;
         console.warn("Encrypted staging cache decryption failed:", err);
         return null;
       }
@@ -4432,32 +4519,43 @@
 
     // Save income tracker data to AES-GCM encrypted cache in localStorage
     async function saveEncryptedIncome(income, options = {}) {
-      try {
-        if (!securityState.cryptoKey) return false;
-        const serialized = JSON.stringify(income || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] });
-        const encrypted = await encryptWithKey(securityState.cryptoKey, serialized);
-        localStorage.setItem('rupay_income_encrypted_cache', JSON.stringify(encrypted));
-        if (!options.skipL1) persistL1ViewCache();
-        return true;
-      } catch (err) {
-        console.warn("Failed to save encrypted income cache:", err);
-        return false;
-      }
+      const keySnap = securityState.cryptoKey;
+      const serialized = JSON.stringify(income || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] });
+      return enqueueL2Save('income', async () => {
+        try {
+          const key = securityState.cryptoKey || keySnap;
+          if (!key) return false;
+          const encrypted = await encryptWithKey(key, serialized);
+          localStorage.setItem('rupay_income_encrypted_cache', JSON.stringify(encrypted));
+          window.__l2LoadStates.income = true;
+          if (!options.skipL1) persistL1ViewCache();
+          return true;
+        } catch (err) {
+          console.warn("Failed to save encrypted income cache:", err);
+          return false;
+        }
+      });
     }
 
     // Load and decrypt income data from cache
     async function loadEncryptedIncome() {
       try {
         const cached = localStorage.getItem('rupay_income_encrypted_cache');
-        if (!cached || !securityState.cryptoKey) return null;
+        if (!cached || !securityState.cryptoKey) {
+          window.__l2LoadStates.income = false;
+          return null;
+        }
         const parsed = JSON.parse(cached);
         const decryptedJson = await decryptWithKey(securityState.cryptoKey, parsed);
         const income = JSON.parse(decryptedJson);
         if (income && Array.isArray(income.ledger)) {
+          window.__l2LoadStates.income = true;
           return income;
         }
+        window.__l2LoadStates.income = false;
         return null;
       } catch (err) {
+        window.__l2LoadStates.income = false;
         console.warn("Encrypted income cache decryption failed:", err);
         return null;
       }
@@ -4465,33 +4563,44 @@
 
     // Save bank accounts to AES-GCM encrypted cache in localStorage
     async function saveEncryptedBankAccounts(accounts, options = {}) {
-      try {
-        if (!securityState.cryptoKey) return false;
-        const serialized = JSON.stringify(accounts || []);
-        const encrypted = await encryptWithKey(securityState.cryptoKey, serialized);
-        localStorage.setItem('rupay_bank_accounts_encrypted_cache', JSON.stringify(encrypted));
-        localStorage.removeItem('rupay_bank_accounts_data'); // Clear legacy plaintext cache
-        if (!options.skipL1) persistL1ViewCache();
-        return true;
-      } catch (err) {
-        console.warn("Failed to save encrypted bank accounts cache:", err);
-        return false;
-      }
+      const keySnap = securityState.cryptoKey;
+      const serialized = JSON.stringify(accounts || []);
+      return enqueueL2Save('bankAccounts', async () => {
+        try {
+          const key = securityState.cryptoKey || keySnap;
+          if (!key) return false;
+          const encrypted = await encryptWithKey(key, serialized);
+          localStorage.setItem('rupay_bank_accounts_encrypted_cache', JSON.stringify(encrypted));
+          localStorage.removeItem('rupay_bank_accounts_data'); // Clear legacy plaintext cache
+          window.__l2LoadStates.bankAccounts = true;
+          if (!options.skipL1) persistL1ViewCache();
+          return true;
+        } catch (err) {
+          console.warn("Failed to save encrypted bank accounts cache:", err);
+          return false;
+        }
+      });
     }
 
     // Load and decrypt bank accounts data from cache
     async function loadEncryptedBankAccounts() {
       try {
         const cached = localStorage.getItem('rupay_bank_accounts_encrypted_cache');
-        if (!cached || !securityState.cryptoKey) return null;
+        if (!cached || !securityState.cryptoKey) {
+          window.__l2LoadStates.bankAccounts = false;
+          return null;
+        }
         const parsed = JSON.parse(cached);
         const decryptedJson = await decryptWithKey(securityState.cryptoKey, parsed);
         const accounts = JSON.parse(decryptedJson);
         if (accounts && Array.isArray(accounts)) {
+          window.__l2LoadStates.bankAccounts = true;
           return accounts;
         }
+        window.__l2LoadStates.bankAccounts = false;
         return null;
       } catch (err) {
+        window.__l2LoadStates.bankAccounts = false;
         console.warn("Encrypted bank accounts cache decryption failed:", err);
         return null;
       }
@@ -4500,9 +4609,9 @@
     // Fast L1 View Cache (Synchronous sessionStorage cache for 0ms First Paint)
     function persistL1ViewCache() {
       try {
-        if (!isSessionValid() && !isDevEnvironment()) return;
+        if (!securityState.isUnlocked || (!isSessionValid() && !isDevEnvironment())) return;
         const snapshot = {
-          schemaVer: '3',
+          schemaVer: '4',
           vouchers: state.vouchers || [],
           cards: state.cards || [],
           staging: state.staging || [],
@@ -4524,7 +4633,8 @@
         const raw = sessionStorage.getItem('rupay_l1_view_cache');
         if (!raw) return false;
         const cache = JSON.parse(raw);
-        if (!cache || typeof cache !== 'object' || cache.schemaVer !== '3') return false;
+        if (!cache || typeof cache !== 'object' || cache.schemaVer !== '4') return false;
+        if (!cache.timestamp || (Date.now() - cache.timestamp) > (30 * 60 * 1000)) return false;
         const hasData = (Array.isArray(cache.vouchers) && cache.vouchers.length > 0) ||
           (Array.isArray(cache.cards) && cache.cards.length > 0) ||
           (Array.isArray(cache.staging) && cache.staging.length > 0) ||
@@ -4547,6 +4657,7 @@
         if (Array.isArray(cache.redeemed)) redeemedList = cache.redeemed;
         if (Array.isArray(cache.shared)) sharedActivity = cache.shared;
 
+        if (typeof applyLoadedQuarantine === 'function') applyLoadedQuarantine();
         const urlWs = (new URLSearchParams(window.location.search)).get('ws');
         const targetWs = urlWs || sessionStorage.getItem('rupay_active_workspace') || cache.activeWorkspace || 'vouchers';
         switchWorkspace(targetWs);
@@ -4845,11 +4956,27 @@
         const data = await res.json();
 
         if (data && data.success && data.token) {
+          const prevToken = localStorage.getItem('rupay_session_token');
+          const nextToken = String(data.token);
           try {
             sessionStorage.removeItem('rupay_session_key_jwk');
             sessionStorage.removeItem('rupay_session_key_hash');
           } catch (_) {}
-          localStorage.setItem('rupay_session_token', String(data.token));
+          if (prevToken !== nextToken) {
+            [
+              'rupay_remote_version', 'rupay_cache_schema_ver', 'rupay_remote_last_updated',
+              'rupay_vault_encrypted_cache', 'rupay_staging_encrypted_cache',
+              'rupay_cards_encrypted_cache', 'rupay_accounts_encrypted_cache',
+              'rupay_income_encrypted_cache', 'rupay_bank_accounts_encrypted_cache'
+            ].forEach(k => { try { localStorage.removeItem(k); } catch (_) {} });
+            try {
+              sessionStorage.removeItem('rupay_l1_view_cache');
+              sessionStorage.removeItem('rupay_remote_version');
+              sessionStorage.removeItem('rupay_remote_last_updated');
+            } catch (_) {}
+            Object.keys(window.__l2LoadStates || {}).forEach(k => { window.__l2LoadStates[k] = false; });
+          }
+          localStorage.setItem('rupay_session_token', nextToken);
           localStorage.setItem('rupay_session_expiry', String(data.expiry));
 
           // Success cells state (emerald glow)
@@ -5037,6 +5164,10 @@
           const now = Date.now();
           return Array.isArray(list) ? list.filter(item => item && item.expiresAt > now) : [];
         } catch (_) { return []; }
+      },
+
+      hasActive() {
+        return this.getAll().length > 0;
       },
 
       cleanupExpired() {
@@ -5257,7 +5388,7 @@
         this.record('CARD_REPLACE', 'card', cleanNew, newCard, [cleanOld]);
       },
 
-      unquarantine(identifiers) {
+      unquarantine(identifiers, context = null) {
         if (!identifiers) return;
         const rawList = Array.isArray(identifiers) ? identifiers : [identifiers];
         const idSet = new Set();
@@ -5276,8 +5407,14 @@
         try {
           const current = this.getAll().filter(e => {
             if (e.action === 'TOMBSTONE_HIDE') {
-              if (idSet.has(e.primaryKey)) return false;
-              if (e.secondaryKeys && e.secondaryKeys.some(sk => idSet.has(sk))) return false;
+              const epk = this._normKey(e.primaryKey);
+              const esec = (e.secondaryKeys || []).map(sk => this._normKey(sk));
+              const keyMatched = idSet.has(epk) || esec.some(sk => idSet.has(sk));
+              if (keyMatched) {
+                if (!context) return false;
+                const itemCtx = e.entityType || e.patch?.context || 'all';
+                if (itemCtx === 'all' || itemCtx === context || itemCtx === 'quarantine') return false;
+              }
             }
             return true;
           });
@@ -5337,6 +5474,27 @@
       return UniversalMutationJournal.isTombstoned(cardNum, 'card');
     }
 
+    function applyLoadedQuarantine() {
+      state.cards = (state.cards || []).filter(c => {
+        const num = String(c.cardNumber || '').replace(/['\s]/g, '').trim();
+        return !num || !isCardQuarantined(num);
+      });
+      state.vouchers = (state.vouchers || []).filter(v => {
+        const c = String(v.code || '').replace(/^'/, '').trim().toUpperCase();
+        const b = String(v.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+        if (!isPlaceholderVoucherCode(c) && isIdentifierQuarantined(c, 'voucher')) return false;
+        if (b && b !== '-' && !b.startsWith('#') && isIdentifierQuarantined(b, 'voucher')) return false;
+        return true;
+      });
+      state.staging = (state.staging || []).filter(s => {
+        const b = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+        const c = String(s.code || '').replace(/^'/, '').trim().toUpperCase();
+        if (b && b !== '-' && !b.startsWith('#') && isIdentifierQuarantined(b, 'staging')) return false;
+        if (!isPlaceholderVoucherCode(c) && isIdentifierQuarantined(c, 'staging')) return false;
+        return true;
+      });
+    }
+
     async function rehydrateStoresFromStorage() {
       try {
         const [loadedVouchers, loadedCards, loadedStaging, loadedIncome, loadedAccounts, loadedBankAccounts] = await Promise.all([
@@ -5347,12 +5505,12 @@
           loadEncryptedAccounts(),
           loadEncryptedBankAccounts()
         ]);
-        if (loadedVouchers) state.vouchers = loadedVouchers;
-        if (loadedCards) state.cards = loadedCards;
-        if (loadedStaging) state.staging = loadedStaging;
-        if (loadedIncome) state.income = loadedIncome;
-        if (loadedAccounts) state.accounts = loadedAccounts;
-        if (loadedBankAccounts) state.bankAccounts = loadedBankAccounts;
+        if (loadedVouchers !== null) state.vouchers = loadedVouchers;
+        if (loadedCards !== null) state.cards = loadedCards;
+        if (loadedStaging !== null) state.staging = loadedStaging;
+        if (loadedIncome !== null) state.income = loadedIncome;
+        if (loadedAccounts !== null) state.accounts = loadedAccounts;
+        if (loadedBankAccounts !== null) state.bankAccounts = loadedBankAccounts;
       } catch (_) {}
       try {
         const rawRed = JSON.parse(localStorage.getItem('rupay_redeemed_list') || 'null');
@@ -5360,6 +5518,7 @@
         const rawShared = JSON.parse(localStorage.getItem('rupay_shared_activity') || 'null');
         if (Array.isArray(rawShared)) sharedActivity = rawShared;
       } catch (_) {}
+      applyLoadedQuarantine();
     }
 
     // Cross-Tab Bus Message Handler
@@ -5417,10 +5576,25 @@
           if (Array.isArray(parsed)) { sharedActivity = parsed; renderAll(); persistL1ViewCache(); }
         } else if (e.key === 'rupay_sync_time' && e.newValue) {
           updateAllSyncIndicators('success', e.newValue);
-        } else if (e.key === 'rupay_session_token' && !e.newValue) {
-          securityState.isUnlocked = false;
-          securityState.cryptoKey = null;
-          showLockScreen({ fromBroadcast: true });
+        } else if (e.key === 'rupay_session_token') {
+          if (!e.newValue) {
+            securityState.isUnlocked = false;
+            securityState.cryptoKey = null;
+            showLockScreen({ fromBroadcast: true });
+          } else if (e.newValue !== e.oldValue) {
+            try {
+              sessionStorage.removeItem('rupay_session_key_jwk');
+              sessionStorage.removeItem('rupay_session_key_hash');
+            } catch (_) {}
+            if (securityState.isUnlocked) {
+              const salt = localStorage.getItem('rupay_vault_salt');
+              if (salt) {
+                try {
+                  securityState.cryptoKey = await deriveKeyFromSession(e.newValue, new Uint8Array(JSON.parse(salt)));
+                } catch (_) {}
+              }
+            }
+          }
         }
       } catch (_) {}
     });
@@ -5627,6 +5801,7 @@
       const urlWs = (new URLSearchParams(window.location.search)).get('ws');
       const savedWorkspace = urlWs || sessionStorage.getItem('rupay_active_workspace') || 'vouchers';
       let backgroundDecryptPromise = Promise.resolve();
+      const myUnlockMutationEpoch = mutationEpoch;
       window.__l2StagingLoaded = false;
 
       const applyDecryptedStaging = (decryptedStaging) => {
@@ -5647,27 +5822,6 @@
             return s;
           });
         }
-      };
-
-      const applyLoadedQuarantine = () => {
-        state.cards = (state.cards || []).filter(c => {
-          const num = String(c.cardNumber || '').replace(/['\s]/g, '').trim();
-          return !num || !isCardQuarantined(num);
-        });
-        state.vouchers = (state.vouchers || []).filter(v => {
-          const c = String(v.code || '').replace(/^'/, '').trim().toUpperCase();
-          const b = String(v.bookingId || '').replace(/^'/, '').trim().toUpperCase();
-          if (!isPlaceholderVoucherCode(c) && isIdentifierQuarantined(c, 'voucher')) return false;
-          if (b && b !== '-' && !b.startsWith('#') && isIdentifierQuarantined(b, 'voucher')) return false;
-          return true;
-        });
-        state.staging = (state.staging || []).filter(s => {
-          const b = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
-          const c = String(s.code || '').replace(/^'/, '').trim().toUpperCase();
-          if (b && b !== '-' && !b.startsWith('#') && isIdentifierQuarantined(b, 'staging')) return false;
-          if (!isPlaceholderVoucherCode(c) && isIdentifierQuarantined(c, 'staging')) return false;
-          return true;
-        });
       };
 
       let resolveCryptoReady = () => {};
@@ -5709,22 +5863,24 @@
         // Priority Phase 1: Decrypt active workspace stores first if remote hasn't landed yet
         if (savedWorkspace === 'cards') {
           const decryptedCards = await loadEncryptedCards();
-          if (!remoteAppliedSlices.core && decryptedCards && decryptedCards.length) state.cards = decryptedCards;
+          if (securityState.isUnlocked && myUnlockMutationEpoch === mutationEpoch && !remoteAppliedSlices.core && decryptedCards !== null) state.cards = decryptedCards;
         } else if (savedWorkspace === 'banks') {
           const decryptedBankAccounts = await loadEncryptedBankAccounts();
-          if (!remoteAppliedSlices.bankAccounts && decryptedBankAccounts && decryptedBankAccounts.length) state.bankAccounts = decryptedBankAccounts;
+          if (securityState.isUnlocked && myUnlockMutationEpoch === mutationEpoch && !remoteAppliedSlices.bankAccounts && decryptedBankAccounts !== null) state.bankAccounts = decryptedBankAccounts;
         } else if (savedWorkspace === 'income') {
           const decryptedIncome = await loadEncryptedIncome();
-          if (!remoteAppliedSlices.income && decryptedIncome && Array.isArray(decryptedIncome.ledger)) state.income = decryptedIncome;
+          if (securityState.isUnlocked && myUnlockMutationEpoch === mutationEpoch && !remoteAppliedSlices.income && decryptedIncome && Array.isArray(decryptedIncome.ledger)) state.income = decryptedIncome;
         } else {
           const [decryptedVouchers, decryptedStaging, decryptedAccounts] = await Promise.all([
             loadEncryptedVouchers(),
             loadEncryptedStaging(),
             loadEncryptedAccounts()
           ]);
-          if (!remoteAppliedSlices.vouchers && decryptedVouchers && decryptedVouchers.length) state.vouchers = decryptedVouchers;
-          if (!remoteAppliedSlices.accounts && decryptedAccounts && decryptedAccounts.length) state.accounts = decryptedAccounts;
-          if (!remoteAppliedSlices.staging) applyDecryptedStaging(decryptedStaging);
+          if (securityState.isUnlocked && myUnlockMutationEpoch === mutationEpoch) {
+            if (!remoteAppliedSlices.vouchers && decryptedVouchers !== null) state.vouchers = decryptedVouchers;
+            if (!remoteAppliedSlices.accounts && decryptedAccounts !== null) state.accounts = decryptedAccounts;
+            if (!remoteAppliedSlices.staging) applyDecryptedStaging(decryptedStaging);
+          }
         }
 
         applyLoadedQuarantine();
@@ -5733,43 +5889,48 @@
           updateDrawerCardCount();
         }
 
-        // Priority Phase 2: Decrypt remaining offline workspaces cleanly (never overwriting fresher remote slices)
+        // Priority Phase 2: Decrypt remaining offline workspaces cleanly (never overwriting fresher remote or user mutations)
         backgroundDecryptPromise = (async () => {
           if (savedWorkspace === 'cards') {
             const [decryptedVouchers, decryptedStaging, decryptedAccounts, decryptedIncome, decryptedBankAccounts] = await Promise.all([
               loadEncryptedVouchers(), loadEncryptedStaging(), loadEncryptedAccounts(), loadEncryptedIncome(), loadEncryptedBankAccounts()
             ]);
-            if (!remoteAppliedSlices.vouchers && decryptedVouchers && decryptedVouchers.length) state.vouchers = decryptedVouchers;
+            if (!securityState.isUnlocked || myUnlockMutationEpoch !== mutationEpoch) return;
+            if (!remoteAppliedSlices.vouchers && decryptedVouchers !== null) state.vouchers = decryptedVouchers;
             if (!remoteAppliedSlices.staging) applyDecryptedStaging(decryptedStaging);
-            if (!remoteAppliedSlices.accounts && decryptedAccounts && decryptedAccounts.length) state.accounts = decryptedAccounts;
+            if (!remoteAppliedSlices.accounts && decryptedAccounts !== null) state.accounts = decryptedAccounts;
             if (!remoteAppliedSlices.income && decryptedIncome && Array.isArray(decryptedIncome.ledger)) state.income = decryptedIncome;
-            if (!remoteAppliedSlices.bankAccounts && decryptedBankAccounts && decryptedBankAccounts.length) state.bankAccounts = decryptedBankAccounts;
+            if (!remoteAppliedSlices.bankAccounts && decryptedBankAccounts !== null) state.bankAccounts = decryptedBankAccounts;
           } else if (savedWorkspace === 'banks') {
             const [decryptedVouchers, decryptedStaging, decryptedAccounts, decryptedCards, decryptedIncome] = await Promise.all([
               loadEncryptedVouchers(), loadEncryptedStaging(), loadEncryptedAccounts(), loadEncryptedCards(), loadEncryptedIncome()
             ]);
-            if (!remoteAppliedSlices.vouchers && decryptedVouchers && decryptedVouchers.length) state.vouchers = decryptedVouchers;
+            if (!securityState.isUnlocked || myUnlockMutationEpoch !== mutationEpoch) return;
+            if (!remoteAppliedSlices.vouchers && decryptedVouchers !== null) state.vouchers = decryptedVouchers;
             if (!remoteAppliedSlices.staging) applyDecryptedStaging(decryptedStaging);
-            if (!remoteAppliedSlices.accounts && decryptedAccounts && decryptedAccounts.length) state.accounts = decryptedAccounts;
-            if (!remoteAppliedSlices.core && decryptedCards && decryptedCards.length) state.cards = decryptedCards;
+            if (!remoteAppliedSlices.accounts && decryptedAccounts !== null) state.accounts = decryptedAccounts;
+            if (!remoteAppliedSlices.core && decryptedCards !== null) state.cards = decryptedCards;
             if (!remoteAppliedSlices.income && decryptedIncome && Array.isArray(decryptedIncome.ledger)) state.income = decryptedIncome;
           } else if (savedWorkspace === 'income') {
             const [decryptedVouchers, decryptedStaging, decryptedAccounts, decryptedCards, decryptedBankAccounts] = await Promise.all([
               loadEncryptedVouchers(), loadEncryptedStaging(), loadEncryptedAccounts(), loadEncryptedCards(), loadEncryptedBankAccounts()
             ]);
-            if (!remoteAppliedSlices.vouchers && decryptedVouchers && decryptedVouchers.length) state.vouchers = decryptedVouchers;
+            if (!securityState.isUnlocked || myUnlockMutationEpoch !== mutationEpoch) return;
+            if (!remoteAppliedSlices.vouchers && decryptedVouchers !== null) state.vouchers = decryptedVouchers;
             if (!remoteAppliedSlices.staging) applyDecryptedStaging(decryptedStaging);
-            if (!remoteAppliedSlices.accounts && decryptedAccounts && decryptedAccounts.length) state.accounts = decryptedAccounts;
-            if (!remoteAppliedSlices.core && decryptedCards && decryptedCards.length) state.cards = decryptedCards;
-            if (!remoteAppliedSlices.bankAccounts && decryptedBankAccounts && decryptedBankAccounts.length) state.bankAccounts = decryptedBankAccounts;
+            if (!remoteAppliedSlices.accounts && decryptedAccounts !== null) state.accounts = decryptedAccounts;
+            if (!remoteAppliedSlices.core && decryptedCards !== null) state.cards = decryptedCards;
+            if (!remoteAppliedSlices.bankAccounts && decryptedBankAccounts !== null) state.bankAccounts = decryptedBankAccounts;
           } else {
             const [decryptedCards, decryptedIncome, decryptedBankAccounts] = await Promise.all([
               loadEncryptedCards(), loadEncryptedIncome(), loadEncryptedBankAccounts()
             ]);
-            if (!remoteAppliedSlices.core && decryptedCards && decryptedCards.length) state.cards = decryptedCards;
+            if (!securityState.isUnlocked || myUnlockMutationEpoch !== mutationEpoch) return;
+            if (!remoteAppliedSlices.core && decryptedCards !== null) state.cards = decryptedCards;
             if (!remoteAppliedSlices.income && decryptedIncome && Array.isArray(decryptedIncome.ledger)) state.income = decryptedIncome;
-            if (!remoteAppliedSlices.bankAccounts && decryptedBankAccounts && decryptedBankAccounts.length) state.bankAccounts = decryptedBankAccounts;
+            if (!remoteAppliedSlices.bankAccounts && decryptedBankAccounts !== null) state.bankAccounts = decryptedBankAccounts;
           }
+          if (!securityState.isUnlocked || myUnlockMutationEpoch !== mutationEpoch) return;
           applyLoadedQuarantine();
           if (!remoteAppliedSlices.vouchers || !remoteAppliedSlices.staging || !remoteAppliedSlices.core) {
             persistL1ViewCache();
@@ -5832,6 +5993,8 @@
       state.selectedIds.clear();
       securityState.cryptoKey = null;
       Object.keys(remoteAppliedSlices).forEach(k => { remoteAppliedSlices[k] = false; });
+      Object.keys(window.__l2LoadStates || {}).forEach(k => { window.__l2LoadStates[k] = false; });
+      window.__l2StagingLoaded = false;
       window.__l2HydrationPromise = null;
       if (window.__earlyBootSync) {
         window.__earlyBootSync.aborted = true;
@@ -5849,6 +6012,7 @@
         sessionStorage.removeItem('rupay_l1_view_cache');
         sessionStorage.removeItem('rupay_session_key_jwk');
         sessionStorage.removeItem('rupay_session_key_hash');
+        sessionStorage.removeItem('rupay_last_sync_time');
       } catch (_) {}
       document.documentElement.classList.remove('vault-authenticated');
 
@@ -5857,17 +6021,27 @@
       renderAll();
     }
 
-    // Explicit User Lock (Invalidates 1-Week Session)
+    // Explicit User Lock (Invalidates 1-Week Session & Wipes Local Caches)
     async function lockVaultManual() {
       localStorage.removeItem('rupay_session_token');
       localStorage.removeItem('rupay_session_expiry');
-      try {
-        sessionStorage.removeItem('rupay_l1_view_cache');
-        sessionStorage.removeItem('rupay_session_key_jwk');
-        sessionStorage.removeItem('rupay_session_key_hash');
-      } catch (_) {}
-      document.documentElement.classList.remove('vault-authenticated');
       await lockVault(true);
+      [
+        'rupay_vault_encrypted_cache', 'rupay_staging_encrypted_cache',
+        'rupay_cards_encrypted_cache', 'rupay_accounts_encrypted_cache',
+        'rupay_income_encrypted_cache', 'rupay_bank_accounts_encrypted_cache',
+        'rupay_remote_version', 'rupay_cache_schema_ver', 'rupay_remote_last_updated',
+        'rupay_redeemed_list', 'rupay_shared_activity', 'rupay_ingested_sales_logged',
+        'rupay_revalidated_bids', 'rupay_active_brand', 'rupay_sync_time'
+      ].forEach(k => { try { localStorage.removeItem(k); } catch (_) {} });
+      try {
+        sessionStorage.removeItem('rupay_remote_version');
+        sessionStorage.removeItem('rupay_remote_last_updated');
+        sessionStorage.removeItem('rupay_active_brand');
+      } catch (_) {}
+      redeemedList = [];
+      sharedActivity = [];
+      broadcastVaultEvent('VAULT_LOCKED', { manual: true });
       showToast('Vault locked & session terminated');
     }
 
@@ -7232,17 +7406,19 @@
       clearedItems: null // { context: 'ingested' | 'shared' | 'redeemed', targets: [...] }
     };
 
-    function saveSharedActivity(notifyTabs = false) {
+    function saveSharedActivity(notifyTabs = false, options = {}) {
       try {
         sharedActivity = pruneExpiredSharedActivity(sharedActivity);
         localStorage.setItem('rupay_shared_activity', JSON.stringify(sharedActivity));
+        if (!options.skipL1 && securityState.isUnlocked) persistL1ViewCache();
         if (notifyTabs) broadcastVaultEvent('SHARED_UPDATED', { count: sharedActivity.length });
       } catch(e) {}
     }
 
-    function saveRedeemedList() {
+    function saveRedeemedList(options = {}) {
       try {
         localStorage.setItem('rupay_redeemed_list', JSON.stringify(redeemedList));
+        if (!options.skipL1 && securityState.isUnlocked) persistL1ViewCache();
       } catch(e) {}
     }
 
@@ -9812,129 +9988,137 @@
     let activeSyncController = null;
     let isFastIngestSyncing = false;
 
+    function mapRemoteStagingList(rawStaging) {
+      if (!Array.isArray(rawStaging)) return [];
+      const revalSet = new Set(getRevalidatedBids().map(b => String(b || '').replace(/^'/, '').trim().toUpperCase()).filter(Boolean));
+      const inFlightTags = MutationJournal.getTags();
+      const inFlightApprovalKeys = new Set();
+      MutationJournal.getApprovals().forEach(v => {
+        if (v.bookingId) inFlightApprovalKeys.add(String(v.bookingId).replace(/^'/, '').trim().toUpperCase());
+        if (v.code) inFlightApprovalKeys.add(String(v.code).replace(/^'/, '').trim().toUpperCase());
+      });
+
+      return rawStaging
+        .filter(s => {
+          const bId = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+          const c = String(s.code || '').replace(/^'/, '').trim().toUpperCase();
+          if (bId && (isIdentifierQuarantined(bId, 'staging') || inFlightApprovalKeys.has(bId))) return false;
+          if (!isPlaceholderVoucherCode(c) && (isIdentifierQuarantined(c, 'staging') || inFlightApprovalKeys.has(c))) return false;
+          return true;
+        })
+        .map((s, idx) => {
+          const bId = s.bookingId || ('#S' + (idx + 1));
+          let status = (s.status || 'PENDING').toUpperCase();
+          let code = (s.code && s.code.toUpperCase() === 'PENDING') ? 'Pending' : (s.code || 'Pending');
+          let payUrl = s.payUrl || '';
+
+          const cleanBid = String(bId || '').replace(/^'/, '').trim().toUpperCase();
+          const cleanOrigBid = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+          const cleanCode = String(code || '').replace(/^'/, '').trim().toUpperCase();
+
+          // Keep sticky as REVALIDATED until a genuine voucher code arrives
+          if (revalSet.has(cleanBid) || (cleanOrigBid && revalSet.has(cleanOrigBid)) || status === 'REVALIDATED' || status === 'REVALIDATION_COMPLETED') {
+            const isRealCode = code && code !== 'PENDING' && code !== '-' && !/pending/i.test(code) && !/revalidat/i.test(code) && !/processing/i.test(code);
+            if (isRealCode) {
+              removeRevalidatedBid(cleanBid);
+              if (cleanOrigBid) removeRevalidatedBid(cleanOrigBid);
+            } else {
+              status = 'REVALIDATED';
+              code = 'Pending';
+              payUrl = '';
+            }
+          }
+
+          let cardVal = (s.card && String(s.card).trim() !== '' && String(s.card).trim() !== 'Unassigned' && String(s.card).trim() !== '-') ? String(s.card).trim() : 'Unassigned';
+          const tagMatch = inFlightTags[cleanCode] || (cleanBid ? inFlightTags[cleanBid] : null);
+          if (tagMatch) {
+            if (cardVal === tagMatch.cardTag) {
+              if (cleanCode) MutationJournal.removeTag(cleanCode);
+              if (cleanBid) MutationJournal.removeTag(cleanBid);
+            } else {
+              cardVal = tagMatch.cardTag;
+            }
+          }
+
+          // Strict Invariant: Preserve earliest initial ingested timestamp across revalidations
+          const prevItem = (state.staging || []).find(x =>
+            (cleanBid && String(x.bookingId || '').replace(/^'/, '').trim().toUpperCase() === cleanBid) ||
+            (cleanOrigBid && String(x.bookingId || '').replace(/^'/, '').trim().toUpperCase() === cleanOrigBid)
+          );
+          let resolvedTimestamp = s.timestampIST || null;
+          if (prevItem && prevItem.timestampIST) {
+            if (!resolvedTimestamp) {
+              resolvedTimestamp = prevItem.timestampIST;
+            } else {
+              const prevMs = parseTimestamp(prevItem.timestampIST);
+              const remoteMs = parseTimestamp(resolvedTimestamp);
+              if (prevMs > 0 && remoteMs > 0 && prevMs < remoteMs) {
+                resolvedTimestamp = prevItem.timestampIST;
+              }
+            }
+          }
+
+          const isMarkedSold = !!(s.isSaleMarked || s.saleMarked);
+          if (isMarkedSold) {
+            if (cleanBid) markIngestedVoucherSold(cleanBid);
+            if (cleanOrigBid) markIngestedVoucherSold(cleanOrigBid);
+          } else {
+            if (cleanBid) unmarkIngestedVoucherSold(cleanBid);
+            if (cleanOrigBid) unmarkIngestedVoucherSold(cleanOrigBid);
+          }
+
+          return {
+            id: s.id || ('staging-' + (s.bookingId || idx)),
+            bookingId: bId,
+            brand: s.brand || s.targetBrand || 'Unassigned',
+            targetBrand: s.targetBrand || s.brand || 'Unassigned',
+            code: code,
+            pin: s.pin || null,
+            amount: (() => {
+              const nb = normalizeBrandKey(s.targetBrand || s.brand);
+              if (nb === 'ITC') return 0;
+              if (nb === 'SwiggyOne') return 1;
+              if (nb === 'Thyrocare') return 125;
+              return Number(s.amount) || 500;
+            })(),
+            dateOfIssue: s.dateOfIssue || '',
+            account: s.account || '-',
+            card: cardVal,
+            status: status,
+            timestampIST: resolvedTimestamp,
+            displayInUI: s.displayInUI !== false && String(s.displayInUI).toLowerCase() !== 'false',
+            payUrl: payUrl,
+            isSaleMarked: isMarkedSold,
+            saleMarked: isMarkedSold,
+            saleDetails: s.saleDetails || (prevItem && prevItem.saleDetails) || null
+          };
+        });
+    }
+
     /* --- FAST-PATH INGESTED LIVE REFRESH (~400MS) --- */
     async function syncIngestedFast() {
-      if (isFastIngestSyncing) return;
+      if (!securityState.isUnlocked || isFastIngestSyncing) return;
       if (pendingMutationsCount > 0) {
         syncPendingAfterMutation = true;
         return;
       }
       isFastIngestSyncing = true;
+      const myEpoch = mutationEpoch;
       const { signal, cleanup } = createTimeoutSignal(15000);
       try {
         const token = getSessionToken();
-        const res = await fetch(`${API_ENDPOINT}?action=GET_INGESTED_ONLY&token=${encodeURIComponent(token)}`, { signal });
+        const res = await fetch(`${API_ENDPOINT}?action=GET_INGESTED_ONLY&token=${encodeURIComponent(token)}&_cb=${Date.now()}`, { signal });
         cleanup();
         const data = await res.json();
         if (!data || data.error) {
           console.warn('Fast Ingested sync rejected:', data?.error || 'empty response');
           return;
         }
+        if (!securityState.isUnlocked || myEpoch !== mutationEpoch || pendingMutationsCount > 0) return;
         if (data.success && Array.isArray(data.staging)) {
-          const revalSet = new Set(getRevalidatedBids().map(b => String(b || '').replace(/^'/, '').trim().toUpperCase()).filter(Boolean));
-          const inFlightTags = MutationJournal.getTags();
-          const inFlightApprovalKeys = new Set();
-          MutationJournal.getApprovals().forEach(v => {
-            if (v.bookingId) inFlightApprovalKeys.add(String(v.bookingId).replace(/^'/, '').trim().toUpperCase());
-            if (v.code) inFlightApprovalKeys.add(String(v.code).replace(/^'/, '').trim().toUpperCase());
-          });
-
-          state.staging = data.staging
-            .filter(s => {
-              const bId = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
-              const c = String(s.code || '').replace(/^'/, '').trim().toUpperCase();
-              if (bId && (isIdentifierQuarantined(bId, 'staging') || inFlightApprovalKeys.has(bId))) return false;
-              if (!isPlaceholderVoucherCode(c) && (isIdentifierQuarantined(c, 'staging') || inFlightApprovalKeys.has(c))) return false;
-              return true;
-            })
-            .map((s, idx) => {
-              const bId = s.bookingId || ('#S' + (idx + 1));
-              let status = (s.status || 'PENDING').toUpperCase();
-              let code = (s.code && s.code.toUpperCase() === 'PENDING') ? 'Pending' : (s.code || 'Pending');
-              let payUrl = s.payUrl || '';
-
-              const cleanBid = String(bId || '').replace(/^'/, '').trim().toUpperCase();
-              const cleanOrigBid = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
-              const cleanCode = String(code || '').replace(/^'/, '').trim().toUpperCase();
-
-              if (revalSet.has(cleanBid) || (cleanOrigBid && revalSet.has(cleanOrigBid)) || status === 'REVALIDATED' || status === 'REVALIDATION_COMPLETED') {
-                const isRealCode = code && code !== 'PENDING' && code !== '-' && !/pending/i.test(code) && !/revalidat/i.test(code) && !/processing/i.test(code);
-                if (isRealCode) {
-                  removeRevalidatedBid(cleanBid);
-                  if (cleanOrigBid) removeRevalidatedBid(cleanOrigBid);
-                } else {
-                  status = 'REVALIDATED';
-                  code = 'Pending';
-                  payUrl = '';
-                }
-              }
-
-              let cardVal = (s.card && String(s.card).trim() !== '' && String(s.card).trim() !== 'Unassigned' && String(s.card).trim() !== '-') ? String(s.card).trim() : 'Unassigned';
-              const tagMatch = inFlightTags[cleanCode] || (cleanBid ? inFlightTags[cleanBid] : null);
-              if (tagMatch) {
-                if (cardVal === tagMatch.cardTag) {
-                  if (cleanCode) MutationJournal.removeTag(cleanCode);
-                  if (cleanBid) MutationJournal.removeTag(cleanBid);
-                } else {
-                  cardVal = tagMatch.cardTag;
-                }
-              }
-
-              const prevItem = (state.staging || []).find(x =>
-                (cleanBid && String(x.bookingId || '').replace(/^'/, '').trim().toUpperCase() === cleanBid) ||
-                (cleanOrigBid && String(x.bookingId || '').replace(/^'/, '').trim().toUpperCase() === cleanOrigBid)
-              );
-              let resolvedTimestamp = s.timestampIST || null;
-              if (prevItem && prevItem.timestampIST) {
-                if (!resolvedTimestamp) {
-                  resolvedTimestamp = prevItem.timestampIST;
-                } else {
-                  const prevMs = parseTimestamp(prevItem.timestampIST);
-                  const remoteMs = parseTimestamp(resolvedTimestamp);
-                  if (prevMs > 0 && remoteMs > 0 && prevMs < remoteMs) {
-                    resolvedTimestamp = prevItem.timestampIST;
-                  }
-                }
-              }
-
-              const isMarkedSold = !!(s.isSaleMarked || s.saleMarked);
-              if (isMarkedSold) {
-                if (cleanBid) markIngestedVoucherSold(cleanBid);
-                if (cleanOrigBid) markIngestedVoucherSold(cleanOrigBid);
-              } else {
-                if (cleanBid) unmarkIngestedVoucherSold(cleanBid);
-                if (cleanOrigBid) unmarkIngestedVoucherSold(cleanOrigBid);
-              }
-
-              return {
-                id: s.id || ('staging-' + (s.bookingId || idx)),
-                bookingId: bId,
-                brand: s.brand || 'Voucher',
-                targetBrand: s.targetBrand || s.brand || 'Voucher',
-                code: code,
-                pin: s.pin || null,
-                amount: (() => {
-                  const nb = normalizeBrandKey(s.targetBrand || s.brand);
-                  if (nb === 'ITC') return 0;
-                  if (nb === 'SwiggyOne') return 1;
-                  if (nb === 'Thyrocare') return 125;
-                  return Number(s.amount) || 500;
-                })(),
-                dateOfIssue: s.dateOfIssue || '',
-                account: s.account || '',
-                card: cardVal,
-                status: status,
-                timestampIST: resolvedTimestamp,
-                displayInUI: s.displayInUI !== false,
-                payUrl: payUrl,
-                isSaleMarked: isMarkedSold,
-                saleMarked: isMarkedSold,
-                saleDetails: s.saleDetails || (prevItem && prevItem.saleDetails) || null
-              };
-            });
-
+          state.staging = mapRemoteStagingList(data.staging);
+          remoteAppliedSlices.staging = true;
           await saveEncryptedStaging(state.staging);
-          persistL1ViewCache();
           renderVault();
           renderDeckSelector();
           updateClearTrashBadges();
@@ -10174,14 +10358,30 @@
     }
 
     function syncBankAccountsQuietly() {
+      if (!securityState.isUnlocked) return;
+      const myEpoch = mutationEpoch;
       const token = getSessionToken() || '';
       const sep = API_ENDPOINT.includes('?') ? '&' : '?';
-      fetch(`${API_ENDPOINT}${sep}action=GET_BANK_ACCOUNTS&token=${encodeURIComponent(token)}`)
+      fetch(`${API_ENDPOINT}${sep}action=GET_BANK_ACCOUNTS&token=${encodeURIComponent(token)}&_cb=${Date.now()}`)
         .then(res => res.json())
         .then(async data => {
+          if (!securityState.isUnlocked || myEpoch !== mutationEpoch || pendingMutationsCount > 0) return;
           if (data && data.success && Array.isArray(data.accounts) && data.accounts.length > 0) {
-            state.bankAccounts = data.accounts;
-            await saveEncryptedBankAccounts(data.accounts);
+            const prevMap = new Map((state.bankAccounts || []).map(a => [String(a.Account_ID || a.id || ''), a]));
+            state.bankAccounts = data.accounts.map(acc => {
+              const k = String(acc.Account_ID || acc.id || '');
+              const prev = k ? prevMap.get(k) : null;
+              if (prev) {
+                return {
+                  ...acc,
+                  custId: (prev.custId !== undefined && prev.custId !== null && prev.custId !== '') ? prev.custId : acc.custId,
+                  upi: (prev.upi !== undefined && prev.upi !== null && prev.upi !== '') ? prev.upi : acc.upi
+                };
+              }
+              return acc;
+            });
+            remoteAppliedSlices.bankAccounts = true;
+            await saveEncryptedBankAccounts(state.bankAccounts);
             if (state.activeWorkspace === 'banks') {
               renderBankManager();
             }
@@ -10192,13 +10392,14 @@
 
     async function fetchPartitionedFallback(token, bypassCache, signal) {
       const sep = API_ENDPOINT.includes('?') ? '&' : '?';
+      const cb = String(Date.now());
       const mkUrl = (extra) => {
         const p = new URLSearchParams();
         if (token) p.set('token', token);
         p.set('action', 'GET_PARTITION');
+        p.set('_cb', cb);
         if (bypassCache) {
           p.set('bypass_cache', 'true');
-          p.set('_cb', String(Date.now()));
         }
         Object.entries(extra).forEach(([k, v]) => p.set(k, String(v)));
         return API_ENDPOINT + sep + p.toString();
@@ -10207,7 +10408,12 @@
         const res = await fetch(mkUrl(extra), { signal });
         const json = await res.json();
         if (!json || json.error || json.success !== true) {
-          throw new Error(json && json.error ? String(json.error) : `Partition fetch failed (${extra.part || 'unknown'})`);
+          const errMsg = json && json.error ? String(json.error) : `Partition fetch failed (${extra.part || 'unknown'})`;
+          const err = new Error(errMsg);
+          if (/session expired|unauthorized/i.test(errMsg)) {
+            err.isAuth = true;
+          }
+          throw err;
         }
         return json;
       };
@@ -10231,8 +10437,10 @@
       if (Number(fsi.verVouchers || 0) !== Number(fb0.verVouchers || 0) || Number(fb0.verVouchers || 0) !== Number(fb1.verVouchers || 0)) {
         throw new Error('Partition version convergence mismatch');
       }
+      const anyUnsafe = !!(core.cacheUnsafe || fsi.cacheUnsafe || fb0.cacheUnsafe || fb1.cacheUnsafe);
       return {
         success: true,
+        cacheUnsafe: anyUnsafe,
         sheetUrl: core.sheetUrl,
         cooldowns: core.cooldowns || [],
         cards: core.cards || [],
@@ -10243,7 +10451,7 @@
         unassigned: fsi.unassigned || [],
         income: fsi.income || { allTime: { gross: 0, charges: 0, net: 0, count: 0 }, byYear: {}, ledger: [] },
         vouchers: [...(fsi.unassigned || []), ...(fb0.vouchers || []), ...(fb1.vouchers || [])],
-        version: Math.max(Number(core.version || 0), Number(fsi.version || 0), Number(fb0.version || 0)),
+        version: anyUnsafe ? 0 : Math.max(Number(core.version || 0), Number(fsi.version || 0), Number(fb0.version || 0)),
         lastUpdated: Math.max(Number(core.lastUpdated || 0), Number(fsi.lastUpdated || 0), Number(fb0.lastUpdated || 0)),
         source: 'partitioned_fallback'
       };
@@ -10309,19 +10517,23 @@
 
         const token = getSessionToken();
         const cachedVersion = Number(localStorage.getItem('rupay_remote_version') || sessionStorage.getItem('rupay_remote_version') || 0);
-        const schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '3';
+        const schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '4';
         const hasAllEncCaches = !!(
+          localStorage.getItem('rupay_vault_salt') &&
           localStorage.getItem('rupay_vault_encrypted_cache') &&
           localStorage.getItem('rupay_staging_encrypted_cache') &&
           localStorage.getItem('rupay_cards_encrypted_cache') &&
-          localStorage.getItem('rupay_income_encrypted_cache')
+          localStorage.getItem('rupay_accounts_encrypted_cache') &&
+          localStorage.getItem('rupay_income_encrypted_cache') &&
+          localStorage.getItem('rupay_bank_accounts_encrypted_cache')
         );
+        const hasActiveJournal = UniversalMutationJournal.hasActive();
 
         const early = window.__earlyBootSync || null;
         window.__earlyBootSync = null;
 
         let data = null;
-        const canReuseEarly = !!(early && !isManual && early.mutationEpoch === myMutationEpoch && pendingMutationsCount === 0);
+        const canReuseEarly = !!(early && !isManual && early.mutationEpoch === myMutationEpoch && pendingMutationsCount === 0 && !hasActiveJournal);
 
         const runWithTimeoutFallback = async (ctrl, fn, timeoutMs = 25000) => {
           const localCtrl = ctrl || new AbortController();
@@ -10358,10 +10570,11 @@
           const params = new URLSearchParams();
           if (token) params.set('token', token);
           params.set('ingest', 'false');
+          params.set('_cb', String(Date.now()));
+          const l2Ready = !!(window.__l2LoadStates && window.__l2LoadStates.vouchers && window.__l2LoadStates.staging && window.__l2LoadStates.cards);
           if (isManual) {
             params.set('bypass_cache', 'true');
-            params.set('_cb', String(Date.now()));
-          } else if (schemaOk && cachedVersion > 0 && ((state.vouchers && state.vouchers.length > 0 && window.__l2StagingLoaded) || hasAllEncCaches) && pendingMutationsCount === 0) {
+          } else if (schemaOk && cachedVersion > 0 && !hasActiveJournal && (l2Ready || hasAllEncCaches) && pendingMutationsCount === 0) {
             params.set('if_none_match_version', String(cachedVersion));
           }
 
@@ -10375,7 +10588,15 @@
             }, 25000);
           } catch (fetchErr) {
             if (mySyncRunId !== syncRunSeq || !securityState.isUnlocked) return;
-            data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, isManual, sig), 20000);
+            try {
+              data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, isManual, sig), 20000);
+            } catch (fbErr) {
+              if (fbErr && fbErr.isAuth) {
+                data = { error: fbErr.message };
+              } else {
+                throw fbErr;
+              }
+            }
           }
         }
 
@@ -10387,8 +10608,14 @@
             if (securityState.isUnlocked && (myMutationEpoch !== mutationEpoch || pendingMutationsCount > 0)) syncPendingAfterMutation = true;
             return;
           }
-          if (!state.vouchers || state.vouchers.length === 0 || !window.__l2StagingLoaded) {
-            // Encrypted offline cache was missing/empty/incomplete despite version tag: force clean full fetch immediately
+          const l2 = window.__l2LoadStates || {};
+          const allSlicesPresent = !!(
+            l2.vouchers && l2.cards && l2.accounts && l2.staging &&
+            l2.income && l2.bankAccounts && Array.isArray(redeemedList) &&
+            localStorage.getItem('rupay_redeemed_list') !== null
+          );
+          if (!allSlicesPresent) {
+            // Encrypted offline cache was missing/corrupted/incomplete despite version tag: force clean full fetch immediately
             try {
               localStorage.removeItem('rupay_remote_version');
               sessionStorage.removeItem('rupay_remote_version');
@@ -10408,9 +10635,23 @@
               }, 25000);
             } catch (fullErr) {
               if (mySyncRunId !== syncRunSeq || !securityState.isUnlocked) return;
-              data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, false, sig), 20000);
+              try {
+                data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, false, sig), 20000);
+              } catch (fbErr) {
+                if (fbErr && fbErr.isAuth) {
+                  data = { error: fbErr.message };
+                } else {
+                  throw fbErr;
+                }
+              }
             }
           } else {
+            if (Array.isArray(data.staging)) {
+              state.staging = mapRemoteStagingList(data.staging);
+              await saveEncryptedStaging(state.staging, { skipL1: true }).catch(() => {});
+            }
+            UniversalMutationJournal.cleanupExpired();
+            applyLoadedQuarantine();
             remoteAppliedSlices.vouchers = true;
             remoteAppliedSlices.staging = true;
             remoteAppliedSlices.core = true;
@@ -10424,6 +10665,7 @@
             renderAll();
             updateHubStats();
             persistL1ViewCache();
+            broadcastVaultEvent('SYNC_COMPLETED', { timeStr, version: data.version });
             return;
           }
         }
@@ -10742,109 +10984,7 @@
         }
 
         if (data.staging && Array.isArray(data.staging)) {
-          const revalSet = new Set(getRevalidatedBids().map(b => String(b || '').replace(/^'/, '').trim().toUpperCase()).filter(Boolean));
-          const inFlightTags = MutationJournal.getTags();
-          const inFlightApprovalKeys = new Set();
-          MutationJournal.getApprovals().forEach(v => {
-            if (v.bookingId) inFlightApprovalKeys.add(String(v.bookingId).replace(/^'/, '').trim().toUpperCase());
-            if (v.code) inFlightApprovalKeys.add(String(v.code).replace(/^'/, '').trim().toUpperCase());
-          });
-          state.staging = data.staging
-            .filter(s => {
-              const bId = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
-              const c = String(s.code || '').replace(/^'/, '').trim().toUpperCase();
-              if (bId && (isIdentifierQuarantined(bId, 'staging') || inFlightApprovalKeys.has(bId))) return false;
-              if (!isPlaceholderVoucherCode(c) && (isIdentifierQuarantined(c, 'staging') || inFlightApprovalKeys.has(c))) return false;
-              return true;
-            })
-            .map((s, idx) => {
-              const bId = s.bookingId || ('#S' + (idx + 1));
-              let status = (s.status || 'PENDING').toUpperCase();
-              let code = (s.code && s.code.toUpperCase() === 'PENDING') ? 'Pending' : (s.code || 'Pending');
-              let payUrl = s.payUrl || '';
-
-              const cleanBid = String(bId || '').replace(/^'/, '').trim().toUpperCase();
-              const cleanOrigBid = String(s.bookingId || '').replace(/^'/, '').trim().toUpperCase();
-              const cleanCode = String(code || '').replace(/^'/, '').trim().toUpperCase();
-
-              // If marked revalidated locally, keep it sticky as PENDING until real code arrives
-              if (revalSet.has(cleanBid) || (cleanOrigBid && revalSet.has(cleanOrigBid)) || status === 'REVALIDATED' || status === 'REVALIDATION_COMPLETED') {
-                const isRealCode = code && code !== 'PENDING' && code !== '-' && !/pending/i.test(code) && !/revalidat/i.test(code) && !/processing/i.test(code);
-                if (isRealCode) {
-                  removeRevalidatedBid(cleanBid);
-                  if (cleanOrigBid) removeRevalidatedBid(cleanOrigBid);
-                } else {
-                  status = 'REVALIDATED';
-                  code = 'Pending';
-                  payUrl = '';
-                }
-              }
-
-              let cardVal = (s.card && String(s.card).trim() !== '' && String(s.card).trim() !== 'Unassigned' && String(s.card).trim() !== '-') ? String(s.card).trim() : 'Unassigned';
-              const tagMatch = inFlightTags[cleanCode] || (cleanBid ? inFlightTags[cleanBid] : null);
-              if (tagMatch) {
-                if (cardVal === tagMatch.cardTag) {
-                  if (cleanCode) MutationJournal.removeTag(cleanCode);
-                  if (cleanBid) MutationJournal.removeTag(cleanBid);
-                } else {
-                  cardVal = tagMatch.cardTag;
-                }
-              }
-
-              // Strict Invariant: Preserve earliest initial ingested timestamp across revalidations
-              const prevItem = (state.staging || []).find(x =>
-                (cleanBid && String(x.bookingId || '').replace(/^'/, '').trim().toUpperCase() === cleanBid) ||
-                (cleanOrigBid && String(x.bookingId || '').replace(/^'/, '').trim().toUpperCase() === cleanOrigBid)
-              );
-              let resolvedTimestamp = s.timestampIST || null;
-              if (prevItem && prevItem.timestampIST) {
-                if (!resolvedTimestamp) {
-                  resolvedTimestamp = prevItem.timestampIST;
-                } else {
-                  const prevMs = parseTimestamp(prevItem.timestampIST);
-                  const remoteMs = parseTimestamp(resolvedTimestamp);
-                  if (prevMs > 0 && remoteMs > 0 && prevMs < remoteMs) {
-                    resolvedTimestamp = prevItem.timestampIST;
-                  }
-                }
-              }
-
-              // Remote Google Sheet is the authoritative source of truth for sale logged state
-              const isMarkedSold = !!(s.isSaleMarked || s.saleMarked);
-              if (isMarkedSold) {
-                if (cleanBid) markIngestedVoucherSold(cleanBid);
-                if (cleanOrigBid) markIngestedVoucherSold(cleanOrigBid);
-              } else {
-                if (cleanBid) unmarkIngestedVoucherSold(cleanBid);
-                if (cleanOrigBid) unmarkIngestedVoucherSold(cleanOrigBid);
-              }
-
-              return {
-                id: 'staging-' + (s.bookingId || idx),
-                bookingId: bId,
-                brand: s.brand || s.targetBrand || 'Unassigned',
-                targetBrand: s.targetBrand || s.brand || 'Unassigned',
-                code: code,
-                pin: s.pin || null,
-                amount: (() => {
-                  const nb = normalizeBrandKey(s.targetBrand || s.brand);
-                  if (nb === 'ITC') return 0;
-                  if (nb === 'SwiggyOne') return 1;
-                  if (nb === 'Thyrocare') return 125;
-                  return Number(s.amount) || 500;
-                })(),
-                dateOfIssue: s.dateOfIssue || '',
-                account: s.account || '-',
-                card: cardVal,
-                status: status,
-                timestampIST: resolvedTimestamp,
-                displayInUI: s.displayInUI !== false && String(s.displayInUI).toLowerCase() !== 'false',
-                payUrl: payUrl,
-                isSaleMarked: isMarkedSold,
-                saleMarked: isMarkedSold,
-                saleDetails: s.saleDetails || (prevItem && prevItem.saleDetails) || null
-              };
-            });
+          state.staging = mapRemoteStagingList(data.staging);
           remoteAppliedSlices.staging = true;
           _saveFlags.staging = true;
         }
@@ -10863,13 +11003,15 @@
             if (prev) {
               return {
                 ...acc,
-                custId: prev.custId !== undefined ? prev.custId : acc.custId,
-                upi: prev.upi !== undefined ? prev.upi : acc.upi
+                custId: (prev.custId !== undefined && prev.custId !== null && prev.custId !== '') ? prev.custId : acc.custId,
+                upi: (prev.upi !== undefined && prev.upi !== null && prev.upi !== '') ? prev.upi : acc.upi
               };
             }
             return acc;
           });
           remoteAppliedSlices.bankAccounts = true;
+          _saveFlags.bankAccounts = true;
+        } else if (Array.isArray(data.bankAccounts) && (!state.bankAccounts || state.bankAccounts.length === 0)) {
           _saveFlags.bankAccounts = true;
         }
 
@@ -10907,14 +11049,14 @@
         renderAll();
         updateHubStats();
         UniversalMutationJournal.cleanupExpired();
-        broadcastVaultEvent('SYNC_COMPLETED', { timeStr, version: data.version });
 
         if (isManual) {
           showToast('Synced with Google Sheets');
         }
 
-        // Defer encrypted L2 persistence + L1 snapshot off the paint path; only stamp remote version after encrypted cache succeeds
-        const snapVersion = data.version;
+        // Defer encrypted L2 persistence + L1 snapshot off the paint path; broadcast to sibling tabs only after L2 settles
+        const snapVersion = Number(data.version || 0);
+        const snapUnsafe = !!data.cacheUnsafe;
         const snapLastUpdated = data.lastUpdated;
         setTimeout(() => {
           cryptoKeyReadyPromise.then(() => {
@@ -10925,31 +11067,35 @@
             if (_saveFlags.accounts) saveJobs.push(saveEncryptedAccounts(state.accounts, { skipL1: true }));
             if (_saveFlags.staging) saveJobs.push(saveEncryptedStaging(state.staging, { skipL1: true }));
             if (_saveFlags.income) saveJobs.push(saveEncryptedIncome(state.income, { skipL1: true }));
-            if (_saveFlags.bankAccounts && state.bankAccounts && state.bankAccounts.length) {
+            if (_saveFlags.bankAccounts && Array.isArray(state.bankAccounts)) {
               saveJobs.push(saveEncryptedBankAccounts(state.bankAccounts, { skipL1: true }));
             }
             return Promise.all(saveJobs);
           }).then((resJobs) => {
             if (!resJobs || !securityState.isUnlocked || mySyncRunId !== syncRunSeq || myMutationEpoch !== mutationEpoch) return;
             const allSaved = Array.isArray(resJobs) && resJobs.length > 0 && resJobs.every(v => v === true);
-            const fullPayloadSaved = allSaved && _saveFlags.vouchers && _saveFlags.staging && _saveFlags.cards && _saveFlags.income;
-            if (fullPayloadSaved) {
+            const fullPayloadSaved = allSaved && _saveFlags.vouchers && _saveFlags.staging && _saveFlags.cards && _saveFlags.accounts && _saveFlags.income && _saveFlags.bankAccounts;
+            if (fullPayloadSaved && !snapUnsafe && snapVersion > 0) {
               window.__l2StagingLoaded = true;
-              try { localStorage.setItem('rupay_cache_schema_ver', '3'); } catch (_) {}
-              if (snapVersion) {
-                try {
-                  localStorage.setItem('rupay_remote_version', String(snapVersion));
-                  sessionStorage.setItem('rupay_remote_version', String(snapVersion));
-                } catch (_) {}
-              }
+              try { localStorage.setItem('rupay_cache_schema_ver', '4'); } catch (_) {}
+              try {
+                localStorage.setItem('rupay_remote_version', String(snapVersion));
+                sessionStorage.setItem('rupay_remote_version', String(snapVersion));
+              } catch (_) {}
+            } else if (snapUnsafe || !snapVersion) {
+              try {
+                localStorage.removeItem('rupay_remote_version');
+                sessionStorage.removeItem('rupay_remote_version');
+              } catch (_) {}
             }
-            if (snapLastUpdated) {
+            if (snapLastUpdated && !snapUnsafe) {
               try {
                 localStorage.setItem('rupay_remote_last_updated', String(snapLastUpdated));
                 sessionStorage.setItem('rupay_remote_last_updated', String(snapLastUpdated));
               } catch (_) {}
             }
             persistL1ViewCache();
+            broadcastVaultEvent('SYNC_COMPLETED', { timeStr, version: snapVersion });
           }).catch(e => console.warn('Deferred encrypted cache persist warning:', e));
         }, 0);
 
@@ -15593,7 +15739,7 @@
         });
 
         // Anti-Quarantine Shield: Lift temporary staging quarantine once officially persisted
-        UniversalMutationJournal.unquarantine([...bookingIds, ...codes]);
+        UniversalMutationJournal.unquarantine([...bookingIds, ...codes], 'staging');
 
         renderVault();
         await saveEncryptedStaging(state.staging);
@@ -15763,7 +15909,6 @@
           showToast('Network error: failed to save voucher to sheet.');
         }
       }).then(() => {
-        UniversalMutationJournal.remove(journalKey);
         showToast(`${brandName} voucher saved to sheet.`);
       }).catch(err => {
         console.error('ADD_MISC_VOUCHER error:', err);
@@ -16852,7 +16997,7 @@
       }
 
       // 4. Restore last synced time to all headers only if not actively syncing and not failed
-      const savedTime = localStorage.getItem('rupay_sync_time') || sessionStorage.getItem('rupay_last_sync_time');
+      const savedTime = localStorage.getItem('rupay_sync_time');
       if (savedTime && !isSyncing && lastSyncOutcome !== 'error') {
         updateAllSyncIndicators('success', savedTime);
       } else if (!isSyncing && lastSyncOutcome !== 'error') {
@@ -16908,6 +17053,13 @@
             if (masterAcc) masterAcc[setField] = setVal;
           }
           renderBankCardsList();
+          try {
+            urlParams.delete('setCard');
+            urlParams.delete('setField');
+            urlParams.delete('setVal');
+            const cleanedQuery = urlParams.toString();
+            window.history.replaceState({}, '', window.location.pathname + (cleanedQuery ? '?' + cleanedQuery : '') + window.location.hash);
+          } catch (_) {}
         }
 
         const editCard = urlParams.get('editCard');
@@ -16927,7 +17079,32 @@
       initBankInstSwipeGestures();
     });
 
+    function handleAppResumeRefresh(forceCheck = false) {
+      if (!isSessionValid() && !isDevEnvironment()) {
+        if (securityState.isUnlocked) lockVault();
+        return;
+      }
+      if (!securityState.isUnlocked) return;
+      if (forceCheck || (Date.now() - syncStartTime > 30000)) {
+        syncWithGoogleSheets(false).catch(() => {});
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        handleAppResumeRefresh(false);
+      }
+    });
+
+    window.addEventListener('online', () => {
+      handleAppResumeRefresh(true);
+    });
+
     window.addEventListener('pageshow', (e) => {
+      if (!isSessionValid() && !isDevEnvironment()) {
+        if (securityState.isUnlocked) lockVault();
+        return;
+      }
       if (e.persisted && securityState.isUnlocked) {
         if (isSyncing) {
           try { if (activeSyncController) activeSyncController.abort(); } catch (_) {}
