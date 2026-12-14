@@ -57,9 +57,7 @@
           controller: ctrl,
           promise: null
         };
-        var fetchOpts = { cache: 'no-store' };
-        if (ctrl) fetchOpts.signal = ctrl.signal;
-        bootReq.promise = fetch(url, fetchOpts)
+        bootReq.promise = fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
           .then(function(r) { return r.json(); })
           .catch(function(err) {
             if (bootReq.aborted || (err && err.name === 'AbortError')) return null;
@@ -913,11 +911,7 @@
     /* ======================================================== */
     #mb-vouchers-list,
     #card-manager-list {
-      will-change: transform, opacity;
       touch-action: pan-y;
-      transform: translate3d(0, 0, 0);
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
     }
 
     /* ======================================================== */
@@ -4906,7 +4900,7 @@
             } catch (unlockErr) {
               console.error('Critical unlock error:', unlockErr);
               hideLockScreen();
-              renderAll();
+              switchWorkspace(state.activeWorkspace || 'vouchers');
             }
           }, 200);
         } else {
@@ -5681,6 +5675,9 @@
       if (!hasOfflineRedeems) {
         syncWithGoogleSheets(false).catch(e => console.warn('Early parallel background sync warning:', e));
       }
+      // Guarantee active workspace container is un-hidden immediately (0ms) even if L1 cache missed & sync beats PBKDF2
+      switchWorkspace(savedWorkspace);
+      if (isSyncing) updateAllSyncIndicators('syncing');
 
       try {
         // Initialize cryptoKey in memory from verified session token and salt
@@ -5776,13 +5773,12 @@
         })().catch(e => console.warn('Background cache hydration notice:', e)).finally(() => {
           resolveL2Hydration();
         });
-      } catch (err) {
+        } catch (err) {
         resolveCryptoReady();
         resolveL2Hydration();
         console.warn('Hydration warning during unlock:', err);
         switchWorkspace(savedWorkspace);
       } finally {
-        resolveL2Hydration();
         if (hasOfflineRedeems) {
           backgroundDecryptPromise.finally(() => {
             flushUncommittedRedeems().then(() => {
@@ -5842,6 +5838,7 @@
       }
       syncRunSeq++;
       isSyncing = false;
+      updateAllSyncIndicators('idle');
       try {
         sessionStorage.removeItem('rupay_l1_view_cache');
         sessionStorage.removeItem('rupay_session_key_jwk');
@@ -8524,7 +8521,8 @@
         state.selectedIds.clear();
         collapseActionMenu();
       }
-      state.activeWorkspace = (target === 'hub' ? 'vouchers' : target) || 'vouchers';
+      const normTarget = (target === 'hub' ? 'vouchers' : target);
+      state.activeWorkspace = ['cards', 'banks', 'income', 'vouchers'].includes(normTarget) ? normTarget : 'vouchers';
       try {
         sessionStorage.setItem('rupay_active_workspace', state.activeWorkspace);
       } catch (e) {}
@@ -8577,7 +8575,7 @@
 
         const savedSyncTime = localStorage.getItem('rupay_sync_time') || sessionStorage.getItem('rupay_last_sync_time');
         if (!isSyncing && savedSyncTime) updateAllSyncIndicators('success', savedSyncTime);
-      } else if (state.activeWorkspace === 'vouchers') {
+      } else {
         isCardManagerOpen = false;
         if (cardEl) { cardEl.classList.add('hidden'); cardEl.style.display = 'none'; }
         if (voucherEl) { voucherEl.classList.remove('hidden'); voucherEl.style.display = 'flex'; }
@@ -10109,15 +10107,63 @@
         const drawerLabel = document.getElementById('drawer-sync-label');
         if (drawerLabel) drawerLabel.textContent = 'Sync Cloud Database';
       } else {
-        // Idle
+        // Idle: never leave stale 'Syncing...' text, spinner, or amber tint behind on early returns
+        const fallbackTime = timeStr || localStorage.getItem('rupay_sync_time') || sessionStorage.getItem('rupay_last_sync_time') || '';
+        const isErrState = lastSyncOutcome === 'error';
         spinnerIds.forEach(id => {
           const el = document.getElementById(id);
-          if (el) el.classList.remove('animate-spin', 'text-amber-500');
+          if (el) {
+            el.classList.remove('animate-spin', 'text-amber-500');
+            if (id === 'drawer-sync-spinner') {
+              el.classList.remove('text-[#0C8C46]', 'dark:text-emerald-400');
+              el.classList.toggle('text-rose-400', isErrState);
+              el.classList.toggle('text-neutral-400', !isErrState);
+              el.innerHTML = isErrState
+                ? '<path d="M19.35 10.04C18.67 6.59 15.64 4 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46C10.21 6.23 11.08 6 12 6c3.04 0 5.5 2.46 5.5 5.5v.5H19c1.66 0 3 1.34 3 3 0 1.13-.64 2.11-1.56 2.62l1.45 1.45C23.16 18.16 24 16.68 24 15c0-2.64-2.05-4.78-4.65-4.96zM3 5.27l2.75 2.74C2.56 8.98 0 11.77 0 15c0 3.87 3.13 7 7 7h11.73l2 2 1.41-1.41L4.41 3.86 3 5.27zM7 20c-2.76 0-5-2.24-5-5 0-2.64 2.05-4.78 4.65-4.96l9.35 9.35L7 20z"/>'
+                : '<path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/>';
+            } else if (isErrState) {
+              el.classList.remove('text-[#0C8C46]', 'dark:text-emerald-400', 'text-neutral-400');
+              el.classList.add('text-rose-400');
+              el.innerHTML = '<path d="M19.35 10.04C18.67 6.59 15.64 4 12 4c-1.48 0-2.85.43-4.01 1.17l1.46 1.46C10.21 6.23 11.08 6 12 6c3.04 0 5.5 2.46 5.5 5.5v.5H19c1.66 0 3 1.34 3 3 0 1.13-.64 2.11-1.56 2.62l1.45 1.45C23.16 18.16 24 16.68 24 15c0-2.64-2.05-4.78-4.65-4.96zM3 5.27l2.75 2.74C2.56 8.98 0 11.77 0 15c0 3.87 3.13 7 7 7h11.73l2 2 1.41-1.41L4.41 3.86 3 5.27zM7 20c-2.76 0-5-2.24-5-5 0-2.64 2.05-4.78 4.65-4.96l9.35 9.35L7 20z"/>';
+            } else if (!el.classList.contains('text-rose-400')) {
+              el.classList.add('text-[#0C8C46]', 'dark:text-emerald-400');
+              el.innerHTML = '<path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM10 17l-3.5-3.5 1.41-1.41L10 14.17 15.09 9.09 16.5 10.5 10 17z"/>';
+            }
+          }
+        });
+        timeIds.forEach(id => {
+          const el = document.getElementById(id);
+          if (el && (el.classList.contains('is-syncing') || el.textContent === 'Syncing...')) {
+            el.classList.remove('is-syncing', 'text-[#ea580c]', 'dark:text-[#F47A21]');
+            if (isErrState) {
+              el.textContent = fallbackTime ? `${fallbackTime} (cached)` : 'Offline (cached)';
+              el.classList.add('is-error', 'text-rose-400');
+            } else {
+              el.textContent = fallbackTime || 'Synced';
+              el.classList.remove('is-error', 'text-rose-400');
+              el.classList.add('text-neutral-400');
+            }
+          }
         });
         pillIds.forEach(id => {
           const el = document.getElementById(id);
-          if (el) el.classList.remove('border-amber-500/40', 'bg-amber-500/10');
+          if (el) {
+            el.classList.remove('border-amber-500/40', 'bg-amber-500/10');
+            if (isErrState) {
+              el.classList.remove('border-neutral-800');
+              el.classList.add('border-rose-500/30');
+              el.title = fallbackTime ? `Last synced at ${fallbackTime} (Offline/Cached)` : 'Offline (Cached)';
+              el.setAttribute('aria-label', fallbackTime ? `Last synced at ${fallbackTime}` : 'Offline');
+            } else if (!el.classList.contains('border-rose-500/30')) {
+              el.classList.add('border-neutral-800');
+              el.title = fallbackTime ? `Synced at ${fallbackTime} (Tap to sync)` : 'Synced with Google Sheets (Tap to sync)';
+            }
+          }
         });
+        const drawerLabel = document.getElementById('drawer-sync-label');
+        if (drawerLabel && drawerLabel.textContent === 'Syncing...') {
+          drawerLabel.textContent = 'Sync Cloud Database';
+        }
       }
     }
 
@@ -10144,12 +10190,15 @@
         const p = new URLSearchParams();
         if (token) p.set('token', token);
         p.set('action', 'GET_PARTITION');
-        if (bypassCache) p.set('bypass_cache', 'true');
+        if (bypassCache) {
+          p.set('bypass_cache', 'true');
+          p.set('_cb', String(Date.now()));
+        }
         Object.entries(extra).forEach(([k, v]) => p.set(k, String(v)));
         return API_ENDPOINT + sep + p.toString();
       };
       const fetchPart = async (extra) => {
-        const res = await fetch(mkUrl(extra), { signal, cache: 'no-store' });
+        const res = await fetch(mkUrl(extra), { signal });
         const json = await res.json();
         if (!json || json.error || json.success !== true) {
           throw new Error(json && json.error ? String(json.error) : `Partition fetch failed (${extra.part || 'unknown'})`);
@@ -10268,13 +10317,20 @@
         let data = null;
         const canReuseEarly = !!(early && !isManual && early.mutationEpoch === myMutationEpoch && pendingMutationsCount === 0);
 
-        const runWithTimeoutFallback = async (ctrl, fn) => {
-          activeSyncController = ctrl || new AbortController();
-          const timeoutId = setTimeout(() => {
-            try { if (activeSyncController) activeSyncController.abort(); } catch (_) {}
-          }, 35000);
+        const runWithTimeoutFallback = async (ctrl, fn, timeoutMs = 25000) => {
+          const localCtrl = ctrl || new AbortController();
+          activeSyncController = localCtrl;
+          let timeoutId;
+          const timeoutPromise = new Promise((_, reject) => {
+            timeoutId = setTimeout(() => {
+              try { localCtrl.abort(); } catch (_) {}
+              const err = new Error('Sync timed out');
+              err.name = 'AbortError';
+              reject(err);
+            }, timeoutMs);
+          });
           try {
-            return await fn(activeSyncController.signal);
+            return await Promise.race([Promise.resolve().then(() => fn(localCtrl.signal)), timeoutPromise]);
           } finally {
             clearTimeout(timeoutId);
           }
@@ -10282,11 +10338,11 @@
 
         if (canReuseEarly) {
           try {
-            data = await runWithTimeoutFallback(early.controller, () => early.promise);
+            data = await runWithTimeoutFallback(early.controller, () => early.promise, 25000);
             if (!data) throw new Error('Early boot sync aborted');
           } catch (earlyErr) {
             if (mySyncRunId !== syncRunSeq || !securityState.isUnlocked) return;
-            data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, false, sig));
+            data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, false, sig), 20000);
           }
         } else {
           if (early) {
@@ -10298,6 +10354,7 @@
           params.set('ingest', 'false');
           if (isManual) {
             params.set('bypass_cache', 'true');
+            params.set('_cb', String(Date.now()));
           } else if (schemaOk && cachedVersion > 0 && ((state.vouchers && state.vouchers.length > 0 && window.__l2StagingLoaded) || hasAllEncCaches) && pendingMutationsCount === 0) {
             params.set('if_none_match_version', String(cachedVersion));
           }
@@ -10305,12 +10362,14 @@
           const syncUrl = API_ENDPOINT + (API_ENDPOINT.includes('?') ? '&' : '?') + params.toString();
           try {
             data = await runWithTimeoutFallback(new AbortController(), async (sig) => {
-              const res = await fetch(syncUrl, { signal: sig, cache: 'no-store' });
-              return res.json();
-            });
+              const res = await fetch(syncUrl, { signal: sig });
+              const json = await res.json();
+              if (!json) throw new Error('Empty sync payload');
+              return json;
+            }, 25000);
           } catch (fetchErr) {
             if (mySyncRunId !== syncRunSeq || !securityState.isUnlocked) return;
-            data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, isManual, sig));
+            data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, isManual, sig), 20000);
           }
         }
 
@@ -10332,17 +10391,23 @@
             const fullParams = new URLSearchParams();
             if (token) fullParams.set('token', token);
             fullParams.set('ingest', 'false');
+            fullParams.set('_cb', String(Date.now()));
             const fullUrl = API_ENDPOINT + (API_ENDPOINT.includes('?') ? '&' : '?') + fullParams.toString();
             try {
               data = await runWithTimeoutFallback(new AbortController(), async (sig) => {
-                const fullRes = await fetch(fullUrl, { signal: sig, cache: 'no-store' });
-                return fullRes.json();
-              });
+                const fullRes = await fetch(fullUrl, { signal: sig });
+                const fullJson = await fullRes.json();
+                if (!fullJson) throw new Error('Empty full sync payload');
+                return fullJson;
+              }, 25000);
             } catch (fullErr) {
               if (mySyncRunId !== syncRunSeq || !securityState.isUnlocked) return;
-              data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, false, sig));
+              data = await runWithTimeoutFallback(new AbortController(), (sig) => fetchPartitionedFallback(token, false, sig), 20000);
             }
           } else {
+            remoteAppliedSlices.vouchers = true;
+            remoteAppliedSlices.staging = true;
+            remoteAppliedSlices.core = true;
             const drawerSheetCount = document.getElementById('drawer-sheet-count');
             if (drawerSheetCount) drawerSheetCount.textContent = `${state.vouchers.length} vouchers synced`;
             const now = new Date();
@@ -10901,6 +10966,9 @@
           isSyncing = false;
           activeSyncController = null;
           updateAllSyncIndicators('idle');
+          if (securityState.isUnlocked && (lastSyncOutcome === 'error' || (lastSyncOutcome !== 'success' && state.activeWorkspace === 'vouchers'))) {
+            renderAll();
+          }
 
           // If user tapped sync OR a mutation committed/settled mid-sync, auto-dispatch fresh sync
           if (queuedManualSync) {
@@ -11139,7 +11207,7 @@
 
             </div>
           `;
-        }).join('') : ((isSyncing && (!state.staging || state.staging.length === 0) && (!state.vouchers || state.vouchers.length === 0)) ? `
+        }).join('') : ((isSyncing && !remoteAppliedSlices.staging && (!state.staging || state.staging.length === 0)) ? `
           <div class="py-12 px-6 text-center space-y-3 rounded-2xl bg-neutral-900/40 border border-neutral-800/60 my-4">
             <div class="w-7 h-7 mx-auto border-2 border-emerald-400 border-t-transparent rounded-full animate-spin"></div>
             <p class="text-xs font-mono-apple text-neutral-400">Syncing live vouchers from Google Sheets...</p>
@@ -11623,6 +11691,13 @@
           list.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease-out';
           list.style.transform = 'translate3d(0, 0, 0)';
           list.style.opacity = '1';
+          setTimeout(() => {
+            if (!window.__rupaySwipingActive && list) {
+              list.style.transition = '';
+              list.style.transform = '';
+              list.style.opacity = '';
+            }
+          }, 260);
         });
       }, 160);
     }
@@ -11734,6 +11809,13 @@
           list.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease-out';
           list.style.transform = 'translate3d(0, 0, 0)';
           list.style.opacity = '1';
+          setTimeout(() => {
+            if (!window.__rupaySwipingActive && list) {
+              list.style.transition = '';
+              list.style.transform = '';
+              list.style.opacity = '';
+            }
+          }, 260);
           return;
         }
 
@@ -11761,6 +11843,13 @@
         list.style.transition = 'transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.26s ease-out';
         list.style.transform = 'translate3d(0, 0, 0)';
         list.style.opacity = '1';
+        setTimeout(() => {
+          if (!window.__rupaySwipingActive && list) {
+            list.style.transition = '';
+            list.style.transform = '';
+            list.style.opacity = '';
+          }
+        }, 280);
       }
 
       // Suppress accidental click/tap on cards after dragging
@@ -11917,6 +12006,13 @@
           list.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease-out';
           list.style.transform = 'translate3d(0, 0, 0)';
           list.style.opacity = '1';
+          setTimeout(() => {
+            if (!window.__rupayCardSwipingActive && list) {
+              list.style.transition = '';
+              list.style.transform = '';
+              list.style.opacity = '';
+            }
+          }, 260);
         });
       }, 160);
     }
@@ -12024,6 +12120,13 @@
           list.style.transition = 'transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease-out';
           list.style.transform = 'translate3d(0, 0, 0)';
           list.style.opacity = '1';
+          setTimeout(() => {
+            if (!window.__rupayCardSwipingActive && list) {
+              list.style.transition = '';
+              list.style.transform = '';
+              list.style.opacity = '';
+            }
+          }, 260);
           return;
         }
 
@@ -12058,6 +12161,13 @@
         list.style.transition = 'transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.26s ease-out';
         list.style.transform = 'translate3d(0, 0, 0)';
         list.style.opacity = '1';
+        setTimeout(() => {
+          if (!window.__rupayCardSwipingActive && list) {
+            list.style.transition = '';
+            list.style.transform = '';
+            list.style.opacity = '';
+          }
+        }, 280);
       }
 
       // Suppress accidental click/tap on cards after dragging
@@ -16809,6 +16919,22 @@
 
       // 8. Initialize Physics 1:1 Bank Accounts Institution (2nd filter) Swipe Gestures
       initBankInstSwipeGestures();
+    });
+
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && securityState.isUnlocked) {
+        if (isSyncing) {
+          try { if (activeSyncController) activeSyncController.abort(); } catch (_) {}
+          activeSyncController = null;
+          syncRunSeq++;
+          isSyncing = false;
+        }
+        updateAllSyncIndicators('idle');
+        renderAll();
+        if (Date.now() - syncStartTime > 5000) {
+          syncWithGoogleSheets(false).catch(() => {});
+        }
+      }
     });
   </script>
 </body>
