@@ -47,8 +47,10 @@ const SYSTEM_SHEET_NAMES = new Set([
 ]);
 
 const UNASSIGNED_SHEET_NAMES = new Set(["\u26A1 Unassigned", "Unassigned"]);
+const MANUAL_VIEW_ONLY_SHEETS = new Set(["ITC"]);
 
 function isScannableBrandSheet(sName) {
+  if (!sName || MANUAL_VIEW_ONLY_SHEETS.has(sName)) return false;
   return UNASSIGNED_SHEET_NAMES.has(sName) || (!SYSTEM_SHEET_NAMES.has(sName) && sName !== "Cards");
 }
 
@@ -969,6 +971,8 @@ function parseRupayVoucherEmail(msg) {
       brand = extractBrand(brandSubjectMatch[1].trim(), "");
     }
   }
+  // Ignore ALL ITC emails — ITC tab is manually maintained and view-only
+  if (brand === "ITC") return null;
 
   // 3. Extract Amount, Date, Account
   const amount = extractAmount(body, brand);
@@ -1078,23 +1082,6 @@ function parseRupayVoucherEmail(msg) {
     rawVal = "";
   }
 
-  // 5. ITC Direct Redemption Process: No code needed — fulfill directly to ITC brand tab with no value
-  if (brand === "ITC") {
-    return {
-      bookingId: bookingId,
-      brand: "ITC",
-      amount: 0,
-      dateOfIssue: dateOfIssue,
-      account: account,
-      code: rawVal || "Direct Redemption",
-      pin: "",
-      status: "ACTIVE",
-      receivedDate: receivedDate,
-      isDelivered: true,
-      isDirectBrandIngest: true
-    };
-  }
-
   // 6. Binary Check: Is it a delay placeholder or a real code?
   const isProcessing = /\bprocessing\b/i.test(rawVal) || /code will be sent within|within 24[-–]48\s*hours/i.test(body);
   const isDelay = !rawVal || isProcessing || /will be sent|\bdelay\b|\bwithin\b|\bhrs\b|\bdays\b|\bpending\b|\bna\b|n\/a|\brevalidation\b/i.test(rawVal) || rawVal.toUpperCase().startsWith("RUPS");
@@ -1176,9 +1163,7 @@ function consolidateRogueTabs(ss) {
     { rogue: "Apollo Pharmacy", canonical: "Apollo" },
     { rogue: "Cult.fit", canonical: "CultFit" },
     { rogue: "Cult.fit Elite", canonical: "CultFit" },
-    { rogue: "Times Prime", canonical: "TimesPrime" },
-    { rogue: "ITC Hotels", canonical: "ITC" },
-    { rogue: "Club ITC", canonical: "ITC" }
+    { rogue: "Times Prime", canonical: "TimesPrime" }
   ];
 
   const moved = [];
@@ -1352,7 +1337,7 @@ function processRupayEmails() {
         if (msg.isUnread && msg.isUnread()) {
           try { msg.markRead(); } catch (_) {}
         }
-        if (!parsed) continue;
+        if (!parsed || parsed.brand === "ITC" || extractBrand(parsed.brand, "") === "ITC") continue;
 
         // Ingestion Tombstone Guard: Never re-ingest dismissed or deleted bookings
         if (parsed.bookingId && tombstoneBids.has(parsed.bookingId.toUpperCase())) {
@@ -1360,7 +1345,7 @@ function processRupayEmails() {
           continue;
         }
 
-        if (parsed.isRevalidationPending && parsed.brand !== "ITC") {
+        if (parsed.isRevalidationPending) {
           // ==========================================
           // STAGE 1.5: On Hold - Validation Pending / Payment Link Email
           // ==========================================
@@ -1377,19 +1362,6 @@ function processRupayEmails() {
             payUrl: parsed.payUrl
           });
           if (didMutateReval) hasMutated = true;
-        } else if (parsed.isDirectBrandIngest || parsed.brand === "ITC") {
-          // ==========================================
-          // DIRECT BRAND INGESTION (e.g. ITC Redemption Process — bypasses "New" tab, no value)
-          // ==========================================
-          const didInsertDirect = recordDirectBrandVoucher(ss, parsed);
-          if (didInsertDirect) {
-            hasMutated = true;
-            const msgMs = parsed.receivedDate instanceof Date ? parsed.receivedDate.getTime() : Date.now();
-            if ((Date.now() - msgMs) < (24 * 3600 * 1000)) {
-              updateCooldownTab(ss, parsed.account);
-            }
-          }
-          removeRevalidatedBookingFromProperties(parsed.bookingId);
         } else if (!parsed.isDelivered) {
           // ==========================================
           // STAGE 1: Acknowledgement Email
@@ -1708,6 +1680,7 @@ function recordPendingRevalidation(ss, data) {
   // Determine canonical target brand (Col 11)
   const canonicalBrand = extractBrand(data.brand, "");
   const targetBrand = canonicalBrand !== "Other" ? canonicalBrand : (data.brand || "Unassigned");
+  if (MANUAL_VIEW_ONLY_SHEETS.has(targetBrand)) return false;
   const targetBid = String(data.bookingId || '').replace(/^'/, '').trim().toUpperCase();
 
   // Guard 0: If user has explicitly marked this booking as revalidated, NEVER revert to PENDING_REVALIDATION!
@@ -1778,7 +1751,7 @@ function recordPendingRevalidation(ss, data) {
  */
 function recordPendingRedemption(ss, data) {
   if (extractBrand(data.brand, "") === "ITC") {
-    return recordDirectBrandVoucher(ss, data);
+    return false;
   }
   // Ensure "New" tab exists with standard 12-column schema
   let newSheet = ss.getSheetByName("New");
@@ -1869,6 +1842,7 @@ function recordPendingRedemption(ss, data) {
 function recordDirectBrandVoucher(ss, data) {
   const canonicalBrand = extractBrand(data.brand, "");
   const targetBrand = canonicalBrand !== "Other" ? canonicalBrand : (data.brand || "Unassigned");
+  if (MANUAL_VIEW_ONLY_SHEETS.has(targetBrand)) return false;
   const cleanBid = String(data.bookingId || "").replace(/^'/, "").trim();
   const targetBid = cleanBid.toUpperCase();
 
@@ -1937,8 +1911,8 @@ function recordDirectBrandVoucher(ss, data) {
 function fulfillVoucherCode(ss, data) {
   const canonicalBrand = extractBrand(data.brand, "");
   const resolvedBrand = canonicalBrand !== "Other" ? canonicalBrand : (data.brand || "Unassigned");
-  if (resolvedBrand === "ITC") {
-    return recordDirectBrandVoucher(ss, data);
+  if (MANUAL_VIEW_ONLY_SHEETS.has(resolvedBrand)) {
+    return false;
   }
 
   let newSheet = ss.getSheetByName("New");
@@ -2594,34 +2568,75 @@ function parseSheetsIntoResult(sheetItems, sheetUrl) {
       }
     } else if (!SYSTEM_SHEET_NAMES.has(name) && name !== "Cards") {
       const brandNameUpper = String(name || "").toUpperCase();
-      for (let i = 1; i < rows.length; i++) {
-        const r = rows[i];
-        if ((!r[0] || String(r[0]).trim() === "") && (!r[1] || String(r[1]).trim() === "")) continue;
-        const isDisp = r.length > 9 ? (r[9] !== false && String(r[9]).toUpperCase() !== "FALSE") : true;
-        let voucherAmount = Number(r[3]) || 0;
-        if (brandNameUpper === "ITC") voucherAmount = 0;
-        else if (brandNameUpper.includes("SWIGGY")) voucherAmount = 1;
-        else if (brandNameUpper.includes("THYROCARE")) voucherAmount = 125;
+      if (brandNameUpper === "ITC") {
+        // Custom manually maintained view-only schema:
+        // [0] Booking ID, [1] Valid Until, [2] ITC Membership Number, [3] ITC Account, [4] Mobile Number, [5] Name in ITC Account, [6] Display in UI
+        for (let i = 1; i < rows.length; i++) {
+          const r = rows[i];
+          const bid = String(r[0] || "").replace(/^'/, "").trim();
+          const memNum = String(r[2] || "").replace(/^'/, "").trim();
+          const itcAcc = String(r[3] || "").replace(/^'/, "").trim();
+          if (!bid && !memNum && !itcAcc) continue;
+          const isDisp = r.length > 6 ? (r[6] !== false && String(r[6]).trim().toUpperCase() !== "FALSE") : true;
+          let validUntil = "";
+          if (r[1]) {
+            if (r[1] instanceof Date) {
+              validUntil = Utilities.formatDate(r[1], "GMT+05:30", "dd/MM/yyyy");
+            } else {
+              const rawVu = String(r[1]).replace(/^'/, "").trim();
+              const compVu = parseDateComponents(rawVu);
+              validUntil = compVu ? Utilities.formatString("%02d/%02d/%04d", compVu.day, compVu.month, compVu.year) : rawVu;
+            }
+          }
+          const mobile = String(r[4] || "").replace(/^'/, "").trim();
+          const holder = String(r[5] || "").replace(/^'/, "").trim();
 
-        let vCode = String(r[1] || r[0] || "").replace(/^'/, "").trim();
-        if (brandNameUpper === "ITC" && !String(r[1] || "").replace(/^'/, "").trim()) {
-          vCode = "Direct Redemption";
+          result.vouchers.push({
+            brand: "ITC",
+            viewOnly: true,
+            bookingId: bid,
+            validUntil: validUntil,
+            membershipNumber: memNum,
+            itcAccount: itcAcc,
+            mobileNumber: mobile,
+            holderName: holder,
+            code: memNum || bid,
+            pin: null,
+            amount: 0,
+            dateOfIssue: validUntil,
+            account: itcAcc,
+            card: "",
+            status: "ACTIVE",
+            timestampIST: null,
+            displayInUI: isDisp
+          });
         }
-        if (vCode.toUpperCase() === "PENDING") vCode = "Pending";
+      } else {
+        for (let i = 1; i < rows.length; i++) {
+          const r = rows[i];
+          if ((!r[0] || String(r[0]).trim() === "") && (!r[1] || String(r[1]).trim() === "")) continue;
+          const isDisp = r.length > 9 ? (r[9] !== false && String(r[9]).toUpperCase() !== "FALSE") : true;
+          let voucherAmount = Number(r[3]) || 0;
+          if (brandNameUpper.includes("SWIGGY")) voucherAmount = 1;
+          else if (brandNameUpper.includes("THYROCARE")) voucherAmount = 125;
 
-        result.vouchers.push({
-          brand: name,
-          bookingId: String(r[0] || "").replace(/^'/, ""),
-          code: vCode,
-          pin: r[2] && String(r[2]).trim() !== "" && String(r[2]).trim() !== "null" ? String(r[2]).trim() : null,
-          amount: voucherAmount,
-          dateOfIssue: normalizeLegacyDateOfIssue(r[4]),
-          account: r[5] ? String(r[5]) : "",
-          card: r[6] ? String(r[6]) : "",
-          status: r[7] ? String(r[7]) : "ACTIVE",
-          timestampIST: r[8] ? String(r[8]) : null,
-          displayInUI: isDisp
-        });
+          let vCode = String(r[1] || r[0] || "").replace(/^'/, "").trim();
+          if (vCode.toUpperCase() === "PENDING") vCode = "Pending";
+
+          result.vouchers.push({
+            brand: name,
+            bookingId: String(r[0] || "").replace(/^'/, ""),
+            code: vCode,
+            pin: r[2] && String(r[2]).trim() !== "" && String(r[2]).trim() !== "null" ? String(r[2]).trim() : null,
+            amount: voucherAmount,
+            dateOfIssue: normalizeLegacyDateOfIssue(r[4]),
+            account: r[5] ? String(r[5]) : "",
+            card: r[6] ? String(r[6]) : "",
+            status: r[7] ? String(r[7]) : "ACTIVE",
+            timestampIST: r[8] ? String(r[8]) : null,
+            displayInUI: isDisp
+          });
+        }
       }
     }
   }
@@ -3395,6 +3410,7 @@ function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
     if (!stObj || String(stObj.v) !== String(prevVerVouchers)) return false;
 
     const matchesTagTarget = function(item) {
+      if (item && (item.viewOnly || String(item.brand || "").toUpperCase() === "ITC")) return false;
       const c = String(item.code || "").replace(/^'/, "").trim().toUpperCase();
       const b = String(item.bookingId || "").replace(/^'/, "").trim().toUpperCase();
       const realCode = c && !isPlaceholderVoucherCode(c) && codesSet.has(c);
@@ -6675,14 +6691,19 @@ function doPost(e) {
             const currentStatus = String(row[7] || '').trim().toUpperCase();
             const targetBrand = String(row[10] || 'Unassigned').trim();
             const isITC = extractBrand(targetBrand, "") === "ITC" || targetBrand.toUpperCase() === "ITC";
+            if (isITC) {
+              return ContentService.createTextOutput(JSON.stringify({
+                error: "ITC is a manually maintained view-only sheet and cannot be auto-approved."
+              })).setMimeType(ContentService.MimeType.JSON);
+            }
 
-            // HARD CONDITION GUARD: Only fulfilled (ACTIVE, real code OR code-less ITC redemption) vouchers can be approved!
-            if (currentStatus !== 'ACTIVE' || (!isITC && isPlaceholderVoucherCode(currentCode))) {
+            // HARD CONDITION GUARD: Only fulfilled (ACTIVE, real code) vouchers can be approved!
+            if (currentStatus !== 'ACTIVE' || isPlaceholderVoucherCode(currentCode)) {
               return ContentService.createTextOutput(JSON.stringify({
                 error: `Cannot approve unfulfilled voucher ${bId || currentCode}. Code must arrive before approval.`
               })).setMimeType(ContentService.MimeType.JSON);
             }
-            validatedRows.push({ r: r, row: row, bId: bId, bIdUpper: bIdUpper, currentCode: currentCode, codeUpper: codeUpper, targetBrand: isITC ? "ITC" : targetBrand });
+            validatedRows.push({ r: r, row: row, bId: bId, bIdUpper: bIdUpper, currentCode: currentCode, codeUpper: codeUpper, targetBrand: targetBrand });
           }
         }
 
@@ -7223,6 +7244,7 @@ function doPost(e) {
 
           const canonicalBrand = extractBrand(rawOrigBrand, "");
           const targetBrand = (canonicalBrand && canonicalBrand !== "Other") ? canonicalBrand : rawOrigBrand;
+          if (MANUAL_VIEW_ONLY_SHEETS.has(targetBrand)) continue;
           const bSheet = getTargetBrandSheet(ss, targetBrand);
 
           // DEDUPLICATION: Inspect brand sheet (Hierarchical: Primary RUPS Booking ID, Fallback Voucher Code)

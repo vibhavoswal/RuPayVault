@@ -42,7 +42,7 @@
           }
         } catch (_) {}
         var cachedVer = Number(localStorage.getItem('rupay_remote_version') || sessionStorage.getItem('rupay_remote_version') || 0);
-        var schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '4';
+        var schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '5';
         var hasAllEncCaches = !!(
           localStorage.getItem('rupay_vault_salt') &&
           localStorage.getItem('rupay_vault_encrypted_cache') &&
@@ -4024,7 +4024,7 @@
 
       <!-- Footer -->
       <div class="pt-3 border-t border-[var(--theme-border)] flex items-center justify-between text-xs">
-        <span class="text-[10px] font-mono-apple text-[var(--theme-text-sub)]">Session 7d TTL · v4</span>
+        <span class="text-[10px] font-mono-apple text-[var(--theme-text-sub)]">Session 7d TTL · v5</span>
         <button onclick="closeNavDrawer(); lockVaultManual();" class="px-3 py-1.5 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-[#F47A21]/40 text-[#F47A21] font-bold active:scale-95 transition-all text-xs flex items-center gap-1.5">
           <svg aria-hidden="true" class="w-3.5 h-3.5 text-[#F47A21]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
           <span>Lock Vault</span>
@@ -4611,7 +4611,7 @@
       try {
         if (!securityState.isUnlocked || (!isSessionValid() && !isDevEnvironment())) return;
         const snapshot = {
-          schemaVer: '4',
+          schemaVer: '5',
           vouchers: state.vouchers || [],
           cards: state.cards || [],
           staging: state.staging || [],
@@ -4633,7 +4633,7 @@
         const raw = sessionStorage.getItem('rupay_l1_view_cache');
         if (!raw) return false;
         const cache = JSON.parse(raw);
-        if (!cache || typeof cache !== 'object' || cache.schemaVer !== '4') return false;
+        if (!cache || typeof cache !== 'object' || cache.schemaVer !== '5') return false;
         if (!cache.timestamp || (Date.now() - cache.timestamp) > (30 * 60 * 1000)) return false;
         const hasData = (Array.isArray(cache.vouchers) && cache.vouchers.length > 0) ||
           (Array.isArray(cache.cards) && cache.cards.length > 0) ||
@@ -6048,6 +6048,7 @@
     // STRICT USER ORDER & CONFIGURATION
     const BRAND_CONFIG = [
       { key: 'ActivityLog', name: 'Activity Log', denom: 0, hasPin: false, tag: 'All Brands', isSpecial: true },
+      { key: 'ITC', name: 'ITC', denom: 0, hasPin: false, tag: 'View Only', isViewOnly: true, isNoCode: true },
       { key: 'Lakme', name: 'Lakmé Salon', denom: 1500, hasPin: true, tag: 'Wellness' },
       { key: 'FourFountains', name: 'Four Fountains', denom: 1500, hasPin: true, tag: 'Strict 30D Expiry' },
       { key: 'Kalyan', name: 'Kalyan Jewellers', denom: 2000, hasPin: true, tag: 'Jewellery' },
@@ -6064,7 +6065,6 @@
       { key: 'Thyrocare', name: 'Thyrocare', denom: 125, hasPin: false, tag: 'Health Check' },
       { key: 'Uber', name: 'Uber Rides', denom: 100, hasPin: false, tag: 'Travel' },
       { key: 'SwiggyOne', name: 'Swiggy One', denom: 1, hasPin: false, tag: 'Food & Dining' },
-      { key: 'ITC', name: 'ITC', denom: 0, hasPin: false, tag: 'Direct Redemption', isNoCode: true, hidden: true },
       { key: 'Misc', name: 'Misc', denom: 500, hasPin: true, tag: 'Custom Brands', isMisc: true },
       { key: 'Redeemed', name: 'Redeemed', denom: 0, hasPin: false, tag: 'Archive', isSpecial: true }
     ];
@@ -6252,6 +6252,10 @@
       return ((isDirect && r.bookingId) ? r.bookingId : r.code) || r.bookingId || '';
     }
 
+    function isViewOnlyBrand(brand) {
+      return normalizeBrandKey(brand) === 'ITC';
+    }
+
     function isNoCodeRedemption(v) {
       if (!v) return false;
       const nb = normalizeBrandKey(v.brand || v.targetBrand || '');
@@ -6381,6 +6385,106 @@
       if (!act) return;
 
       const brandDisplay = getBrandDisplayName(act.brand);
+      if (isViewOnlyBrand(act.brand) && !isRedeemed && !isStaging && !isShared) {
+        const titleText = act.holderName || 'Club ITC Membership';
+        const validFmt = formatIncomeDisplayDate(act.validUntil || act.expiry || '');
+        const memNo = act.membershipNumber || act.code || '';
+        const itcAcc = act.itcAccount || act.account || '';
+        const mobNo = act.mobileNumber || '';
+        const bId = act.bookingId || '';
+        const copySummary = [
+          titleText ? `Name: ${titleText}` : '',
+          memNo ? `Membership No: ${memNo}` : '',
+          itcAcc ? `ITC Account: ${itcAcc}` : '',
+          mobNo ? `Mobile: ${mobNo}` : '',
+          validFmt ? `Valid Until: ${validFmt}` : '',
+          bId ? `Booking ID: ${bId}` : ''
+        ].filter(Boolean).join('\n');
+
+        const catEl = document.getElementById('vdetail-category');
+        if (catEl) catEl.textContent = 'CLUB ITC · VIEW ONLY';
+        const titleEl = document.getElementById('vdetail-title');
+        if (titleEl) titleEl.textContent = titleText;
+
+        const contentEl = document.getElementById('vdetail-content');
+        if (contentEl) {
+          contentEl.innerHTML = `
+            <div class="p-3.5 rounded-2xl border bg-emerald-950/20 border-emerald-500/30 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase font-bold tracking-wider text-emerald-400 inline-flex items-center gap-1">
+                  <svg aria-hidden="true" class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+                  <span>ITC Membership Number</span>
+                </span>
+                ${validFmt ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-mono-apple">Valid until ${escapeHtml(validFmt)}</span>` : ''}
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-mono-apple text-base font-bold text-white tracking-wider truncate">${escapeHtml(memNo || '-')}</div>
+                ${memNo ? `<button onclick="copyToClipboard('${escapeJsAttr(memNo)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#0C8C46] hover:bg-[#0A753A] text-white active:scale-95 shadow transition-all shrink-0">Copy</button>` : ''}
+              </div>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-black/60 border border-neutral-800 space-y-2.5">
+              ${titleText ? `
+                <div class="flex justify-between items-center text-xs gap-2">
+                  <span class="text-neutral-400 shrink-0">Name in ITC Account:</span>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-bold text-neutral-200 truncate">${escapeHtml(titleText)}</span>
+                    <button onclick="copyToClipboard('${escapeJsAttr(titleText)}')" class="px-1.5 py-0.5 rounded text-[10px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 active:scale-95 transition-all shrink-0">Copy</button>
+                  </div>
+                </div>
+              ` : ''}
+              ${itcAcc ? `
+                <div class="flex justify-between items-center text-xs gap-2">
+                  <span class="text-neutral-400 shrink-0">ITC Account:</span>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-mono-apple text-blue-400 font-bold truncate">${escapeHtml(itcAcc)}</span>
+                    <button onclick="copyToClipboard('${escapeJsAttr(itcAcc)}')" class="px-1.5 py-0.5 rounded text-[10px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 active:scale-95 transition-all shrink-0">Copy</button>
+                  </div>
+                </div>
+              ` : ''}
+              ${mobNo ? `
+                <div class="flex justify-between items-center text-xs gap-2">
+                  <span class="text-neutral-400 shrink-0">Mobile Number:</span>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-mono-apple font-bold text-neutral-200 truncate">${escapeHtml(mobNo)}</span>
+                    <button onclick="copyToClipboard('${escapeJsAttr(mobNo)}')" class="px-1.5 py-0.5 rounded text-[10px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 active:scale-95 transition-all shrink-0">Copy</button>
+                  </div>
+                </div>
+              ` : ''}
+              ${bId ? `
+                <div class="flex justify-between items-center text-xs gap-2">
+                  <span class="text-neutral-400 shrink-0">Booking ID:</span>
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="font-mono-apple font-bold text-neutral-200 truncate">${escapeHtml(bId)}</span>
+                    <button onclick="copyToClipboard('${escapeJsAttr(bId)}')" class="px-1.5 py-0.5 rounded text-[10px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 active:scale-95 transition-all shrink-0">Copy</button>
+                  </div>
+                </div>
+              ` : ''}
+              <div class="pt-1 border-t border-neutral-800/60 text-[11px] text-neutral-400">
+                Manually maintained in Google Sheet (View Only)
+              </div>
+            </div>
+          `;
+        }
+
+        const footerEl = document.getElementById('vdetail-footer');
+        if (footerEl) {
+          footerEl.innerHTML = `
+            <button onclick="copyToClipboard('${escapeJsAttr(copySummary)}')" class="flex-1 h-10 px-3 rounded-xl bg-[#0C8C46] hover:bg-[#0A753A] text-white font-bold text-xs shadow transition-all active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap min-w-0">
+              <svg aria-hidden="true" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+              <span>Copy Details</span>
+            </button>
+            <button onclick="closeVoucherDetailSheet();" class="w-10 h-10 shrink-0 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-400 hover:text-white flex items-center justify-center transition-all active:scale-95" title="Done" aria-label="Done">
+              <svg aria-hidden="true" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+            </button>
+          `;
+        }
+        const backdrop = document.getElementById('voucher-detail-backdrop');
+        const sheet = document.getElementById('voucher-detail-sheet');
+        if (backdrop) backdrop.classList.remove('hidden');
+        if (sheet) sheet.classList.remove('hidden');
+        return;
+      }
       const isTagged = isCardTagged(act.card);
       const isRevalidation = isVoucherRevalidation(act);
       const isRevalidated = isVoucherRevalidated(act);
@@ -7716,6 +7820,10 @@
     }
 
     async function markVoucherAsRedeemed(code, brand, optionalBookingId) {
+      if (isViewOnlyBrand(brand)) {
+        showToast('ITC is view-only and maintained in Google Sheets');
+        return;
+      }
       const isDirectBrand = normalizeBrandKey(brand) === 'ITC';
       const isValidDirectBid = optionalBookingId && /^RUPS-/i.test(String(optionalBookingId).trim());
       if ((!code || (isPlaceholderVoucherCode(code) && !(isDirectBrand && isValidDirectBid))) && !(isDirectBrand && isValidDirectBid)) {
@@ -10517,7 +10625,7 @@
 
         const token = getSessionToken();
         const cachedVersion = Number(localStorage.getItem('rupay_remote_version') || sessionStorage.getItem('rupay_remote_version') || 0);
-        const schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '4';
+        const schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '5';
         const hasAllEncCaches = !!(
           localStorage.getItem('rupay_vault_salt') &&
           localStorage.getItem('rupay_vault_encrypted_cache') &&
@@ -10709,6 +10817,7 @@
           const seenCodes = new Set();
           const seenBookingIds = new Set();
           state.vouchers = data.vouchers.filter(v => {
+            if (isViewOnlyBrand(v.brand) || v.viewOnly) return true;
             const c = String(v.code || '').replace(/^'/, '').trim().toUpperCase();
             const bid = String(v.bookingId || '').replace(/^'/, '').trim().toUpperCase();
             if (c && isIdentifierQuarantined(c, 'voucher')) return false;
@@ -10731,6 +10840,31 @@
             if (normKey === 'ITC') amount = 0;
             else if (normKey === 'SwiggyOne') amount = 1;
             else if (normKey === 'Thyrocare') amount = 125;
+
+            if (normKey === 'ITC') {
+              return {
+                id: 'v-' + i,
+                brand: 'ITC',
+                viewOnly: true,
+                bookingId: String(v.bookingId || '').trim(),
+                validUntil: String(v.validUntil || v.dateOfIssue || '').trim(),
+                membershipNumber: String(v.membershipNumber || v.code || '').trim(),
+                itcAccount: String(v.itcAccount || v.account || '').trim(),
+                mobileNumber: String(v.mobileNumber || '').trim(),
+                holderName: String(v.holderName || '').trim(),
+                title: String(v.holderName || 'ITC Membership'),
+                amount: 0,
+                code: String(v.membershipNumber || v.code || v.bookingId || '-').trim(),
+                pin: null,
+                account: String(v.itcAccount || v.account || '-').trim(),
+                card: '',
+                expiry: String(v.validUntil || v.dateOfIssue || '').trim(),
+                redeemedOn: null,
+                timestampIST: null,
+                displayInUI: v.displayInUI !== false && String(v.displayInUI).toLowerCase() !== 'false',
+                status: 'ACTIVE'
+              };
+            }
             
             let redeemedOn = null;
             if (v.dateOfIssue && String(v.dateOfIssue).trim() && String(v.dateOfIssue).trim() !== '31 Dec 2026') {
@@ -11077,7 +11211,7 @@
             const fullPayloadSaved = allSaved && _saveFlags.vouchers && _saveFlags.staging && _saveFlags.cards && _saveFlags.accounts && _saveFlags.income && _saveFlags.bankAccounts;
             if (fullPayloadSaved && !snapUnsafe && snapVersion > 0) {
               window.__l2StagingLoaded = true;
-              try { localStorage.setItem('rupay_cache_schema_ver', '4'); } catch (_) {}
+              try { localStorage.setItem('rupay_cache_schema_ver', '5'); } catch (_) {}
               try {
                 localStorage.setItem('rupay_remote_version', String(snapVersion));
                 sessionStorage.setItem('rupay_remote_version', String(snapVersion));
@@ -11497,12 +11631,14 @@
         return;
       }
 
-      // Normal Brand Tab Feed (deduplicated by voucher code, or bookingId for pending)
+      // Normal Brand Tab Feed (deduplicated by voucher code/bookingId, except manually maintained view-only tabs like ITC)
       const renderedCodes = new Set();
       const renderedBookings = new Set();
       let vs = state.vouchers.filter(v => {
         if (normalizeBrandKey(v.brand) !== normActiveBrand) return false;
-        if (v.displayInUI === false || isVoucherRedeemed(v)) return false;
+        if (v.displayInUI === false) return false;
+        if (normActiveBrand === 'ITC') return true;
+        if (isVoucherRedeemed(v)) return false;
         const c = (v.code || '').trim();
         const bid = (v.bookingId || '').trim();
         if (c && isIdentifierQuarantined(c, 'voucher')) return false;
@@ -11528,13 +11664,19 @@
           const acc = String(v.account || '').toLowerCase();
           const crd = String(v.card || '').toLowerCase();
           const pin = String(v.pin || '').replace(/^'/, '').toLowerCase();
+          const holder = String(v.holderName || '').toLowerCase();
+          const memNo = String(v.membershipNumber || '').toLowerCase();
+          const itcAcc = String(v.itcAccount || '').toLowerCase();
+          const mob = String(v.mobileNumber || '').toLowerCase();
+          const vu = String(v.validUntil || '').toLowerCase();
           return (
             b.includes(q) || (cleanQ && b.includes(cleanQ)) ||
             c.includes(q) || (cleanQ && c.includes(cleanQ)) ||
             bid.includes(q) || (cleanQ && bid.includes(cleanQ)) ||
             acc.includes(q) || (cleanQ && acc.includes(cleanQ)) ||
             crd.includes(q) || (cleanQ && crd.includes(cleanQ)) ||
-            pin.includes(q) || (cleanQ && pin.includes(cleanQ))
+            pin.includes(q) || (cleanQ && pin.includes(cleanQ)) ||
+            holder.includes(q) || memNo.includes(q) || itcAcc.includes(q) || mob.includes(q) || vu.includes(q)
           );
         });
       }
@@ -11555,6 +11697,84 @@
       const mbVouchersListEl = document.getElementById('mb-vouchers-list');
       if (mbVouchersListEl) {
         mbVouchersListEl.innerHTML = vs.length ? vs.map((v, i) => {
+        if (normActiveBrand === 'ITC') {
+          const validDisp = formatIncomeDisplayDate(v.validUntil || v.expiry || '');
+          const memNo = v.membershipNumber || v.code || '';
+          const itcAcc = v.itcAccount || v.account || '';
+          const mobNo = v.mobileNumber || '';
+          const bId = v.bookingId || '';
+          const holder = v.holderName || 'Club ITC Membership';
+          return `
+            <div id="mb-card-${escapeHtml(v.id)}"
+                 onclick="openVoucherDetailSheet('${escapeJsAttr(v.id)}')"
+                 class="rounded-2xl p-4 border border-neutral-800 hover:border-neutral-700 bg-gradient-to-br from-neutral-900 to-neutral-950 space-y-3 shadow-xl relative overflow-hidden transition-all duration-200 cursor-pointer select-none active:scale-[0.99]">
+              <div class="flex items-start justify-between gap-2 pointer-events-none">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono-apple font-bold text-[#F47A21] text-[11px] tracking-wider shrink-0">ITC #${i + 1}</span>
+                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-neutral-800/80 border border-neutral-700/60 text-[9.5px] font-semibold text-neutral-300 uppercase tracking-wider shrink-0">
+                      <svg aria-hidden="true" class="w-2.5 h-2.5 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+                      View Only
+                    </span>
+                  </div>
+                  <div class="text-sm font-bold text-white tracking-tight truncate mt-1">${escapeHtml(holder)}</div>
+                </div>
+                ${validDisp ? `
+                  <span class="px-2 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[10px] font-mono-apple font-semibold whitespace-nowrap shrink-0">
+                    Valid ${escapeHtml(validDisp)}
+                  </span>
+                ` : ''}
+              </div>
+
+              <div class="p-3 rounded-xl bg-black/75 border border-neutral-800 space-y-2 pointer-events-auto">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0 flex items-center gap-2">
+                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0 w-20">MEMBERSHIP</span>
+                    <span class="font-mono-apple text-sm font-bold text-white tracking-wider truncate">${escapeHtml(memNo || '-')}</span>
+                  </div>
+                  ${memNo ? `
+                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(memNo)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0C8C46] hover:bg-[#0A753A] text-white active:scale-95 shadow-sm transition-all shrink-0">
+                      Copy
+                    </button>
+                  ` : ''}
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0 flex items-center gap-2">
+                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0 w-20">ACCOUNT</span>
+                    <span class="font-mono-apple text-xs font-semibold text-blue-400 truncate">${escapeHtml(itcAcc || '-')}</span>
+                  </div>
+                  ${itcAcc ? `
+                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(itcAcc)}')" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 active:scale-95 transition-all shrink-0">
+                      Copy
+                    </button>
+                  ` : ''}
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0 flex items-center gap-2">
+                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0 w-20">MOBILE</span>
+                    <span class="font-mono-apple text-xs font-bold text-neutral-200 truncate">${escapeHtml(mobNo || '-')}</span>
+                  </div>
+                  ${mobNo ? `
+                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(mobNo)}')" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 active:scale-95 transition-all shrink-0">
+                      Copy
+                    </button>
+                  ` : ''}
+                </div>
+                <div class="flex items-center justify-between gap-2 pt-1 border-t border-neutral-800/60">
+                  <div class="min-w-0 flex items-center gap-2">
+                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0 w-20">BOOKING ID</span>
+                    <span class="font-mono-apple text-[11px] font-semibold text-neutral-300 truncate">${escapeHtml(bId || '-')}</span>
+                  </div>
+                  ${bId ? `
+                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(bId)}')" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 active:scale-95 transition-all shrink-0">
+                      Copy
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }
         const hasPin = v.pin && String(v.pin).trim() && String(v.pin).trim() !== 'null' && String(v.pin).trim() !== '-';
         const isChecked = state.selectedIds.has(v.id) || (v.code && !isPlaceholderVoucherCode(v.code) && state.selectedIds.has(v.code));
 
@@ -11723,7 +11943,7 @@
       const counts = {};
       const nowMs = Date.now();
       state.vouchers.forEach(v => {
-        if (v.displayInUI !== false && !isVoucherRedeemed(v)) {
+        if (v.displayInUI !== false && (isViewOnlyBrand(v.brand) || !isVoucherRedeemed(v))) {
           const k = normalizeBrandKey(v.brand);
           counts[k] = (counts[k] || 0) + 1;
         }
@@ -11741,15 +11961,19 @@
           countLabel = `${count} Ingested`;
         } else if (item.key === 'Redeemed') {
           countLabel = `${count} redeemed`;
+        } else if (item.isViewOnly) {
+          countLabel = `${count} view-only`;
         }
 
         const iconSvg = item.key === 'ActivityLog'
           ? `<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0 ${isSel ? 'text-white' : 'text-neutral-400'}" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>`
-          : (item.key === 'Misc'
+          : (item.isViewOnly
+            ? `<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0 ${isSel ? 'text-white' : 'text-emerald-400'}" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>`
+            : (item.key === 'Misc'
             ? `<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0 ${isSel ? 'text-white' : 'text-neutral-400'}" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>`
             : (item.key === 'Redeemed'
               ? `<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0 ${isSel ? 'text-white' : 'text-neutral-400'}" viewBox="0 0 24 24" fill="currentColor"><path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/></svg>`
-              : ''));
+              : '')));
 
         return `
           <button id="deck-btn-${item.key}" onclick="filterVaultBrand('${item.key}')" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-all text-left ${isSel ? 'bg-[#0C8C46] text-white shadow-lg scale-[1.02]' : 'bg-neutral-900 text-neutral-300 border border-neutral-800 hover:border-neutral-700'}">
@@ -15539,9 +15763,15 @@
       const normActiveBrand = normalizeBrandKey(state.activeFilterBrand);
       const isIngestedView = normActiveBrand === 'ActivityLog';
       const isMiscTab = (normActiveBrand === 'Misc');
+      const isViewOnlyTab = isViewOnlyBrand(normActiveBrand);
       const miscDockContainer = document.getElementById('floating-misc-add-container');
 
-      if (isMiscTab) {
+      if (isViewOnlyTab) {
+        if (miscDockContainer) miscDockContainer.classList.add('hidden');
+        if (actionPill) actionPill.classList.add('hidden');
+        if (toggleBtn) toggleBtn.classList.add('hidden');
+        return;
+      } else if (isMiscTab) {
         if (miscDockContainer) miscDockContainer.classList.remove('hidden');
         if (actionPill) actionPill.classList.add('hidden');
         if (toggleBtn) toggleBtn.classList.add('hidden');
@@ -16106,6 +16336,7 @@
     /* --- ACTIVE SELECTABLE ITEMS (BRAND-SCOPED SELECT ALL) --- */
     function getActiveSelectableItems() {
       const normActiveBrand = normalizeBrandKey(state.activeFilterBrand);
+      if (isViewOnlyBrand(normActiveBrand)) return [];
       if (normActiveBrand === 'ActivityLog') {
         // Ingested tab: filter staging by tagged or untagged
         const isTaggedView = (state.ingestFilter === 'tagged');
@@ -16193,6 +16424,13 @@
     }
 
     function toggleSelectMode() {
+      if (isViewOnlyBrand(state.activeFilterBrand)) {
+        state.isSelectMode = false;
+        state.selectedIds.clear();
+        updateFloatingDock();
+        showToast('ITC is view-only and manually maintained in Google Sheets');
+        return;
+      }
       state.isSelectMode = !state.isSelectMode;
       if (!state.isSelectMode) {
         state.selectedIds.clear();
