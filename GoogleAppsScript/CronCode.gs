@@ -576,12 +576,14 @@ function getOrCreateHmacSecret() {
   return secret;
 }
 
+const BACKEND_CACHE_SCHEMA_VERSION = "itc_v6";
+
 /**
  * Reads partition version counters from ScriptProperties in a single call (~13 ms).
  */
 function readPartitionVersionsFast() {
   const props = PropertiesService.getScriptProperties();
-  const all = props.getProperties();
+  let all = props.getProperties();
   let ver = all.APP_DATA_VERSION;
   let lastUpdated = all.LAST_UPDATED_MS;
   let verCore = all.VER_CORE;
@@ -605,6 +607,31 @@ function readPartitionVersionsFast() {
       "VER_VOUCHERS": verVouchers,
       "VER_INCOME": verIncome
     });
+  }
+
+  // Automatic 1-time CacheService invalidation when deployed parser schema changes
+  if (all.CACHE_CODE_SCHEMA !== BACKEND_CACHE_SCHEMA_VERSION) {
+    const schemaLock = LockService.getScriptLock();
+    if (schemaLock.tryLock(5000)) {
+      try {
+        all = props.getProperties();
+        if (all.CACHE_CODE_SCHEMA !== BACKEND_CACHE_SCHEMA_VERSION) {
+          ver = String((Number(all.APP_DATA_VERSION || ver || "1")) + 1);
+          verVouchers = String((Number(all.VER_VOUCHERS || verVouchers || ver)) + 1);
+          props.setProperties({
+            "APP_DATA_VERSION": ver,
+            "VER_VOUCHERS": verVouchers,
+            "CACHE_CODE_SCHEMA": BACKEND_CACHE_SCHEMA_VERSION
+          });
+          invalidateAppCache(['VOUCHERS']);
+          all.APP_DATA_VERSION = ver;
+          all.VER_VOUCHERS = verVouchers;
+          all.CACHE_CODE_SCHEMA = BACKEND_CACHE_SCHEMA_VERSION;
+        }
+      } finally {
+        try { schemaLock.releaseLock(); } catch (_) {}
+      }
+    }
   }
 
   const verNum = Number(ver) || 1;

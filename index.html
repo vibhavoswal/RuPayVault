@@ -42,7 +42,7 @@
           }
         } catch (_) {}
         var cachedVer = Number(localStorage.getItem('rupay_remote_version') || sessionStorage.getItem('rupay_remote_version') || 0);
-        var schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '5';
+        var schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '6';
         var hasAllEncCaches = !!(
           localStorage.getItem('rupay_vault_salt') &&
           localStorage.getItem('rupay_vault_encrypted_cache') &&
@@ -4024,7 +4024,7 @@
 
       <!-- Footer -->
       <div class="pt-3 border-t border-[var(--theme-border)] flex items-center justify-between text-xs">
-        <span class="text-[10px] font-mono-apple text-[var(--theme-text-sub)]">Session 7d TTL · v5</span>
+        <span class="text-[10px] font-mono-apple text-[var(--theme-text-sub)]">Session 7d TTL · v6</span>
         <button onclick="closeNavDrawer(); lockVaultManual();" class="px-3 py-1.5 rounded-xl bg-neutral-800 border border-neutral-700 hover:border-[#F47A21]/40 text-[#F47A21] font-bold active:scale-95 transition-all text-xs flex items-center gap-1.5">
           <svg aria-hidden="true" class="w-3.5 h-3.5 text-[#F47A21]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
           <span>Lock Vault</span>
@@ -4611,7 +4611,7 @@
       try {
         if (!securityState.isUnlocked || (!isSessionValid() && !isDevEnvironment())) return;
         const snapshot = {
-          schemaVer: '5',
+          schemaVer: '6',
           vouchers: state.vouchers || [],
           cards: state.cards || [],
           staging: state.staging || [],
@@ -4633,7 +4633,7 @@
         const raw = sessionStorage.getItem('rupay_l1_view_cache');
         if (!raw) return false;
         const cache = JSON.parse(raw);
-        if (!cache || typeof cache !== 'object' || cache.schemaVer !== '5') return false;
+        if (!cache || typeof cache !== 'object' || cache.schemaVer !== '6') return false;
         if (!cache.timestamp || (Date.now() - cache.timestamp) > (30 * 60 * 1000)) return false;
         const hasData = (Array.isArray(cache.vouchers) && cache.vouchers.length > 0) ||
           (Array.isArray(cache.cards) && cache.cards.length > 0) ||
@@ -6048,7 +6048,7 @@
     // STRICT USER ORDER & CONFIGURATION
     const BRAND_CONFIG = [
       { key: 'ActivityLog', name: 'Activity Log', denom: 0, hasPin: false, tag: 'All Brands', isSpecial: true },
-      { key: 'ITC', name: 'ITC', denom: 0, hasPin: false, tag: 'View Only', isViewOnly: true, isNoCode: true },
+      { key: 'ITC', name: 'ITC', denom: 0, hasPin: false, tag: 'Memberships', isViewOnly: true, isNoCode: true },
       { key: 'Lakme', name: 'Lakmé Salon', denom: 1500, hasPin: true, tag: 'Wellness' },
       { key: 'FourFountains', name: 'Four Fountains', denom: 1500, hasPin: true, tag: 'Strict 30D Expiry' },
       { key: 'Kalyan', name: 'Kalyan Jewellers', denom: 2000, hasPin: true, tag: 'Jewellery' },
@@ -6391,18 +6391,16 @@
         const memNo = act.membershipNumber || act.code || '';
         const itcAcc = act.itcAccount || act.account || '';
         const mobNo = act.mobileNumber || '';
-        const bId = act.bookingId || '';
         const copySummary = [
           titleText ? `Name: ${titleText}` : '',
           memNo ? `Membership No: ${memNo}` : '',
           itcAcc ? `ITC Account: ${itcAcc}` : '',
           mobNo ? `Mobile: ${mobNo}` : '',
-          validFmt ? `Valid Until: ${validFmt}` : '',
-          bId ? `Booking ID: ${bId}` : ''
+          validFmt ? `Valid Until: ${validFmt}` : ''
         ].filter(Boolean).join('\n');
 
         const catEl = document.getElementById('vdetail-category');
-        if (catEl) catEl.textContent = 'CLUB ITC · VIEW ONLY';
+        if (catEl) catEl.textContent = 'CLUB ITC MEMBERSHIP';
         const titleEl = document.getElementById('vdetail-title');
         if (titleEl) titleEl.textContent = titleText;
 
@@ -6411,9 +6409,8 @@
           contentEl.innerHTML = `
             <div class="p-3.5 rounded-2xl border bg-emerald-950/20 border-emerald-500/30 space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[10px] uppercase font-bold tracking-wider text-emerald-400 inline-flex items-center gap-1">
-                  <svg aria-hidden="true" class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
-                  <span>ITC Membership Number</span>
+                <span class="text-[10px] uppercase font-bold tracking-wider text-emerald-400">
+                  ITC Membership Number
                 </span>
                 ${validFmt ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 font-mono-apple">Valid until ${escapeHtml(validFmt)}</span>` : ''}
               </div>
@@ -6451,18 +6448,12 @@
                   </div>
                 </div>
               ` : ''}
-              ${bId ? `
+              ${validFmt ? `
                 <div class="flex justify-between items-center text-xs gap-2">
-                  <span class="text-neutral-400 shrink-0">Booking ID:</span>
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="font-mono-apple font-bold text-neutral-200 truncate">${escapeHtml(bId)}</span>
-                    <button onclick="copyToClipboard('${escapeJsAttr(bId)}')" class="px-1.5 py-0.5 rounded text-[10px] bg-neutral-800 hover:bg-neutral-700 text-neutral-300 active:scale-95 transition-all shrink-0">Copy</button>
-                  </div>
+                  <span class="text-neutral-400 shrink-0">Valid Until:</span>
+                  <span class="font-mono-apple font-semibold text-neutral-200">${escapeHtml(validFmt)}</span>
                 </div>
               ` : ''}
-              <div class="pt-1 border-t border-neutral-800/60 text-[11px] text-neutral-400">
-                Manually maintained in Google Sheet (View Only)
-              </div>
             </div>
           `;
         }
@@ -10625,7 +10616,7 @@
 
         const token = getSessionToken();
         const cachedVersion = Number(localStorage.getItem('rupay_remote_version') || sessionStorage.getItem('rupay_remote_version') || 0);
-        const schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '5';
+        const schemaOk = localStorage.getItem('rupay_cache_schema_ver') === '6';
         const hasAllEncCaches = !!(
           localStorage.getItem('rupay_vault_salt') &&
           localStorage.getItem('rupay_vault_encrypted_cache') &&
@@ -11211,7 +11202,7 @@
             const fullPayloadSaved = allSaved && _saveFlags.vouchers && _saveFlags.staging && _saveFlags.cards && _saveFlags.accounts && _saveFlags.income && _saveFlags.bankAccounts;
             if (fullPayloadSaved && !snapUnsafe && snapVersion > 0) {
               window.__l2StagingLoaded = true;
-              try { localStorage.setItem('rupay_cache_schema_ver', '5'); } catch (_) {}
+              try { localStorage.setItem('rupay_cache_schema_ver', '6'); } catch (_) {}
               try {
                 localStorage.setItem('rupay_remote_version', String(snapVersion));
                 sessionStorage.setItem('rupay_remote_version', String(snapVersion));
@@ -11287,10 +11278,10 @@
       const mbHeaderCalc = document.getElementById('mb-header-calc');
       if (mbHeaderCalc) mbHeaderCalc.innerHTML = headerInfo.calc;
 
-      // Cumulative Denomination placard (Hidden in Activity Log)
+      // Cumulative Denomination placard (Hidden in Activity Log and ITC Memberships)
       const mbDenomBanner = document.getElementById('mb-denomination-banner');
       if (mbDenomBanner) {
-        if (isActivityTab) {
+        if (isActivityTab || normActiveBrand === 'ITC') {
           mbDenomBanner.classList.add('hidden');
         } else {
           mbDenomBanner.classList.remove('hidden');
@@ -11698,79 +11689,42 @@
       if (mbVouchersListEl) {
         mbVouchersListEl.innerHTML = vs.length ? vs.map((v, i) => {
         if (normActiveBrand === 'ITC') {
-          const validDisp = formatIncomeDisplayDate(v.validUntil || v.expiry || '');
           const memNo = v.membershipNumber || v.code || '';
           const itcAcc = v.itcAccount || v.account || '';
-          const mobNo = v.mobileNumber || '';
-          const bId = v.bookingId || '';
           const holder = v.holderName || 'Club ITC Membership';
           return `
             <div id="mb-card-${escapeHtml(v.id)}"
                  onclick="openVoucherDetailSheet('${escapeJsAttr(v.id)}')"
                  class="rounded-2xl p-4 border border-neutral-800 hover:border-neutral-700 bg-gradient-to-br from-neutral-900 to-neutral-950 space-y-3 shadow-xl relative overflow-hidden transition-all duration-200 cursor-pointer select-none active:scale-[0.99]">
-              <div class="flex items-start justify-between gap-2 pointer-events-none">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="font-mono-apple font-bold text-[#F47A21] text-[11px] tracking-wider shrink-0">ITC #${i + 1}</span>
-                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-neutral-800/80 border border-neutral-700/60 text-[9.5px] font-semibold text-neutral-300 uppercase tracking-wider shrink-0">
-                      <svg aria-hidden="true" class="w-2.5 h-2.5 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
-                      View Only
-                    </span>
-                  </div>
-                  <div class="text-sm font-bold text-white tracking-tight truncate mt-1">${escapeHtml(holder)}</div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1 pointer-events-none">
+                  <div class="text-sm font-bold text-white tracking-tight truncate">${escapeHtml(holder)}</div>
+                  ${itcAcc ? `<div class="text-[11px] font-mono-apple font-semibold text-blue-400 truncate mt-0.5">${escapeHtml(itcAcc)}</div>` : ''}
                 </div>
-                ${validDisp ? `
-                  <span class="px-2 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 text-[10px] font-mono-apple font-semibold whitespace-nowrap shrink-0">
-                    Valid ${escapeHtml(validDisp)}
-                  </span>
-                ` : ''}
+                <button onclick="event.stopPropagation(); openVoucherDetailSheet('${escapeJsAttr(v.id)}')"
+                        class="w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 active:scale-90 text-neutral-400 hover:text-white flex items-center justify-center transition-all border border-neutral-700/60 shadow-xs shrink-0"
+                        title="View ITC membership details"
+                        aria-label="View ITC membership details">
+                  <svg aria-hidden="true" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                  </svg>
+                </button>
               </div>
 
-              <div class="p-3 rounded-xl bg-black/75 border border-neutral-800 space-y-2 pointer-events-auto">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="min-w-0 flex items-center gap-2">
-                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0 w-20">MEMBERSHIP</span>
-                    <span class="font-mono-apple text-sm font-bold text-white tracking-wider truncate">${escapeHtml(memNo || '-')}</span>
+              <div class="p-3 rounded-xl bg-black/75 border border-neutral-800 flex items-center justify-between gap-2 pointer-events-auto">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0">MEMBERSHIP</span>
+                    <span class="font-mono-apple text-base font-bold text-white tracking-wider truncate">${escapeHtml(memNo || '-')}</span>
                   </div>
-                  ${memNo ? `
-                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(memNo)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0C8C46] hover:bg-[#0A753A] text-white active:scale-95 shadow-sm transition-all shrink-0">
-                      Copy
-                    </button>
-                  ` : ''}
                 </div>
-                <div class="flex items-center justify-between gap-2">
-                  <div class="min-w-0 flex items-center gap-2">
-                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0 w-20">ACCOUNT</span>
-                    <span class="font-mono-apple text-xs font-semibold text-blue-400 truncate">${escapeHtml(itcAcc || '-')}</span>
-                  </div>
-                  ${itcAcc ? `
-                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(itcAcc)}')" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 active:scale-95 transition-all shrink-0">
-                      Copy
-                    </button>
-                  ` : ''}
-                </div>
-                <div class="flex items-center justify-between gap-2">
-                  <div class="min-w-0 flex items-center gap-2">
-                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0 w-20">MOBILE</span>
-                    <span class="font-mono-apple text-xs font-bold text-neutral-200 truncate">${escapeHtml(mobNo || '-')}</span>
-                  </div>
-                  ${mobNo ? `
-                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(mobNo)}')" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 active:scale-95 transition-all shrink-0">
-                      Copy
-                    </button>
-                  ` : ''}
-                </div>
-                <div class="flex items-center justify-between gap-2 pt-1 border-t border-neutral-800/60">
-                  <div class="min-w-0 flex items-center gap-2">
-                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0 w-20">BOOKING ID</span>
-                    <span class="font-mono-apple text-[11px] font-semibold text-neutral-300 truncate">${escapeHtml(bId || '-')}</span>
-                  </div>
-                  ${bId ? `
-                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(bId)}')" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700 active:scale-95 transition-all shrink-0">
-                      Copy
-                    </button>
-                  ` : ''}
-                </div>
+                ${memNo ? `
+                  <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(memNo)}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#0C8C46] hover:bg-[#0A753A] text-white active:scale-95 shadow-md transition-all shrink-0">
+                    Copy
+                  </button>
+                ` : ''}
               </div>
             </div>
           `;
@@ -11962,18 +11916,16 @@
         } else if (item.key === 'Redeemed') {
           countLabel = `${count} redeemed`;
         } else if (item.isViewOnly) {
-          countLabel = `${count} view-only`;
+          countLabel = `${count} ${count === 1 ? 'pass' : 'passes'}`;
         }
 
         const iconSvg = item.key === 'ActivityLog'
           ? `<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0 ${isSel ? 'text-white' : 'text-neutral-400'}" viewBox="0 0 24 24" fill="currentColor"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>`
-          : (item.isViewOnly
-            ? `<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0 ${isSel ? 'text-white' : 'text-emerald-400'}" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>`
-            : (item.key === 'Misc'
+          : (item.key === 'Misc'
             ? `<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0 ${isSel ? 'text-white' : 'text-neutral-400'}" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12z"/></svg>`
             : (item.key === 'Redeemed'
               ? `<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0 ${isSel ? 'text-white' : 'text-neutral-400'}" viewBox="0 0 24 24" fill="currentColor"><path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/></svg>`
-              : '')));
+              : ''));
 
         return `
           <button id="deck-btn-${item.key}" onclick="filterVaultBrand('${item.key}')" class="px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 transition-all text-left ${isSel ? 'bg-[#0C8C46] text-white shadow-lg scale-[1.02]' : 'bg-neutral-900 text-neutral-300 border border-neutral-800 hover:border-neutral-700'}">
