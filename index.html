@@ -354,6 +354,12 @@
     html.light .mobile-view [id^="mb-card-"] .text-emerald-400 {
       color: #0C8C46 !important;
     }
+    [data-theme="light"] .mobile-view [id^="mb-card-"] .text-blue-400,
+    html.light .mobile-view [id^="mb-card-"] .text-blue-400,
+    [data-theme="light"] #voucher-detail-sheet .text-blue-400,
+    html.light #voucher-detail-sheet .text-blue-400 {
+      color: #1d4ed8 !important;
+    }
     /* Card badge pills */
     [data-theme="light"] .mobile-view [id^="mb-card-"] .bg-neutral-800,
     html.light .mobile-view [id^="mb-card-"] .bg-neutral-800 {
@@ -390,6 +396,10 @@
       background-color: #f0f6f2 !important;
       border-color: rgba(12, 140, 70, 0.20) !important;
       color: #141212 !important;
+    }
+    [data-theme="light"] .mobile-view [id^="mb-card-"] .bg-black\/75 button.bg-neutral-800,
+    html.light .mobile-view [id^="mb-card-"] .bg-black\/75 button.bg-neutral-800 {
+      background-color: #ffffff !important;
     }
     [data-theme="light"] .mobile-view [id^="mb-card-"] button.bg-neutral-900.text-\[\#F47A21\],
     html.light .mobile-view [id^="mb-card-"] button.bg-neutral-900.text-\[\#F47A21\] {
@@ -11691,15 +11701,16 @@
         if (normActiveBrand === 'ITC') {
           const memNo = v.membershipNumber || v.code || '';
           const itcAcc = v.itcAccount || v.account || '';
+          const mobNo = v.mobileNumber || '';
           const holder = v.holderName || 'Club ITC Membership';
+          const validFmt = formatIncomeDisplayDate(v.validUntil || v.expiry || '');
           return `
             <div id="mb-card-${escapeHtml(v.id)}"
                  onclick="openVoucherDetailSheet('${escapeJsAttr(v.id)}')"
                  class="rounded-2xl p-4 border border-neutral-800 hover:border-neutral-700 bg-gradient-to-br from-neutral-900 to-neutral-950 space-y-3 shadow-xl relative overflow-hidden transition-all duration-200 cursor-pointer select-none active:scale-[0.99]">
-              <div class="flex items-start justify-between gap-2">
+              <div class="flex items-center justify-between gap-2">
                 <div class="min-w-0 flex-1 pointer-events-none">
                   <div class="text-sm font-bold text-white tracking-tight truncate">${escapeHtml(holder)}</div>
-                  ${itcAcc ? `<div class="text-[11px] font-mono-apple font-semibold text-blue-400 truncate mt-0.5">${escapeHtml(itcAcc)}</div>` : ''}
                 </div>
                 <button onclick="event.stopPropagation(); openVoucherDetailSheet('${escapeJsAttr(v.id)}')"
                         class="w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 active:scale-90 text-neutral-400 hover:text-white flex items-center justify-center transition-all border border-neutral-700/60 shadow-xs shrink-0"
@@ -11713,18 +11724,34 @@
                 </button>
               </div>
 
-              <div class="p-3 rounded-xl bg-black/75 border border-neutral-800 flex items-center justify-between gap-2 pointer-events-auto">
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-center gap-2">
-                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider shrink-0">MEMBERSHIP</span>
-                    <span class="font-mono-apple text-base font-bold text-white tracking-wider truncate">${escapeHtml(memNo || '-')}</span>
+              <div class="p-3 rounded-xl bg-black/75 border border-neutral-800 space-y-2 pointer-events-auto">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider w-12 shrink-0">ACCOUNT</span>
+                    <span class="font-mono-apple text-sm font-bold text-blue-400 tracking-wide truncate">${escapeHtml(itcAcc || '-')}</span>
                   </div>
+                  ${itcAcc ? `
+                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(itcAcc)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-[#0C8C46] hover:bg-[#0A753A] text-white active:scale-95 shadow transition-all shrink-0">
+                      Copy
+                    </button>
+                  ` : ''}
                 </div>
-                ${memNo ? `
-                  <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(memNo)}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#0C8C46] hover:bg-[#0A753A] text-white active:scale-95 shadow-md transition-all shrink-0">
-                    Copy
-                  </button>
-                ` : ''}
+                <div class="flex items-center justify-between gap-2 pt-2 border-t border-neutral-800/60">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <span class="text-[9px] font-bold uppercase text-neutral-400 tracking-wider w-12 shrink-0">MOBILE</span>
+                    <span class="font-mono-apple text-sm font-bold text-white tracking-wider truncate">${escapeHtml(mobNo || '-')}</span>
+                  </div>
+                  ${mobNo ? `
+                    <button onclick="event.stopPropagation(); copyToClipboard('${escapeJsAttr(mobNo)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-200 border border-neutral-700/60 active:scale-95 transition-all shrink-0">
+                      Copy
+                    </button>
+                  ` : ''}
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-neutral-800/60 text-[11px] pointer-events-none">
+                <span class="text-neutral-400 truncate">Valid <span class="font-medium text-neutral-300">${escapeHtml(validFmt || '-')}</span></span>
+                <span class="text-neutral-400 shrink-0">Membership <span class="font-mono-apple font-semibold text-neutral-300">${escapeHtml(memNo || '-')}</span></span>
               </div>
             </div>
           `;
