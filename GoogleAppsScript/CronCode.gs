@@ -576,7 +576,7 @@ function getOrCreateHmacSecret() {
   return secret;
 }
 
-const BACKEND_CACHE_SCHEMA_VERSION = "itc_v6";
+const BACKEND_CACHE_SCHEMA_VERSION = "vault_v7";
 
 /**
  * Reads partition version counters from ScriptProperties in a single call (~13 ms).
@@ -609,7 +609,7 @@ function readPartitionVersionsFast() {
     });
   }
 
-  // Automatic 1-time CacheService invalidation when deployed parser schema changes
+  // Automatic 1-time full CacheService invalidation when deployed parser/cache schema changes
   if (all.CACHE_CODE_SCHEMA !== BACKEND_CACHE_SCHEMA_VERSION) {
     const schemaLock = LockService.getScriptLock();
     if (schemaLock.tryLock(5000)) {
@@ -617,15 +617,27 @@ function readPartitionVersionsFast() {
         all = props.getProperties();
         if (all.CACHE_CODE_SCHEMA !== BACKEND_CACHE_SCHEMA_VERSION) {
           ver = String((Number(all.APP_DATA_VERSION || ver || "1")) + 1);
+          verCore = String((Number(all.VER_CORE || verCore || ver)) + 1);
+          verBanks = String((Number(all.VER_BANKS || verBanks || ver)) + 1);
           verVouchers = String((Number(all.VER_VOUCHERS || verVouchers || ver)) + 1);
+          verIncome = String((Number(all.VER_INCOME || verIncome || ver)) + 1);
+          lastUpdated = String(Date.now());
           props.setProperties({
             "APP_DATA_VERSION": ver,
+            "LAST_UPDATED_MS": lastUpdated,
+            "VER_CORE": verCore,
+            "VER_BANKS": verBanks,
             "VER_VOUCHERS": verVouchers,
+            "VER_INCOME": verIncome,
             "CACHE_CODE_SCHEMA": BACKEND_CACHE_SCHEMA_VERSION
           });
-          invalidateAppCache(['VOUCHERS']);
+          invalidateAppCache();
           all.APP_DATA_VERSION = ver;
+          all.LAST_UPDATED_MS = lastUpdated;
+          all.VER_CORE = verCore;
+          all.VER_BANKS = verBanks;
           all.VER_VOUCHERS = verVouchers;
+          all.VER_INCOME = verIncome;
           all.CACHE_CODE_SCHEMA = BACKEND_CACHE_SCHEMA_VERSION;
         }
       } finally {
@@ -806,7 +818,7 @@ function invalidateAppCache(partitions) {
     const isFull = !Array.isArray(partitions);
     const target = isFull ? ['CORE', 'BANKS', 'VOUCHERS', 'INCOME'] : partitions;
     const keys = [];
-    if (isFull) keys.push(CACHE_KEEPALIVE_KEY);
+    if (isFull) keys.push(CACHE_KEEPALIVE_KEY, 'CACHE_DRIVE_CHECK');
     if (target.includes('CORE')) {
       keys.push('CACHE_CORE', 'CACHE_CARDS_META');
       for (let i = 1; i <= 20; i++) {
@@ -5913,26 +5925,29 @@ function doGet(e) {
 
     const ifNoneMatchVer = Number(e && e.parameter && e.parameter.if_none_match_version ? e.parameter.if_none_match_version : 0);
     if (!bypassCache && !versionInfo.driveCheckSkipped && ifNoneMatchVer > 0 && ifNoneMatchVer === versionInfo.version) {
-      const notModPayload = {
-        success: true,
-        notModified: true,
-        version: versionInfo.version,
-        verCore: versionInfo.verCore,
-        verBanks: versionInfo.verBanks,
-        verVouchers: versionInfo.verVouchers,
-        verIncome: versionInfo.verIncome,
-        lastUpdated: versionInfo.lastUpdated
-      };
+      let warmStagingList = null;
       try {
         const warmSt = cache.get("CACHE_STAGING");
         if (warmSt) {
           const parsedWarmSt = JSON.parse(warmSt);
           if (parsedWarmSt && String(parsedWarmSt.v) === String(versionInfo.verVouchers) && Array.isArray(parsedWarmSt.staging)) {
-            notModPayload.staging = parsedWarmSt.staging;
+            warmStagingList = parsedWarmSt.staging;
           }
         }
       } catch (_) {}
-      return ContentService.createTextOutput(JSON.stringify(notModPayload)).setMimeType(ContentService.MimeType.JSON);
+      if (warmStagingList !== null) {
+        return ContentService.createTextOutput(JSON.stringify({
+          success: true,
+          notModified: true,
+          staging: warmStagingList,
+          version: versionInfo.version,
+          verCore: versionInfo.verCore,
+          verBanks: versionInfo.verBanks,
+          verVouchers: versionInfo.verVouchers,
+          verIncome: versionInfo.verIncome,
+          lastUpdated: versionInfo.lastUpdated
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
     }
 
     // Partitioned Parallel Cold Endpoint (fallback for when full-sheet read runs in parallel domains)
