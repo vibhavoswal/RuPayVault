@@ -661,8 +661,8 @@ function readPartitionVersionsFast() {
 
 function getManualDriveGraceMs(lastScriptWriteMs, nowMs) {
   const age = nowMs - (Number(lastScriptWriteMs) || 0);
-  // Grace window after script writes stops Drive's async 1-3s timestamp lag from false-bumping
-  return (age >= 0 && age < 10000) ? 4500 : 1000;
+  // Keep 4500ms grace across Drive's async timestamp lag window after script writes so warm CacheService is preserved
+  return (age >= 0 && age < 45000) ? 4500 : 1000;
 }
 
 function syncLastUpdatedAfterDummyCleanup() {
@@ -672,6 +672,7 @@ function syncLastUpdatedAfterDummyCleanup() {
       "LAST_UPDATED_MS": nowStr,
       "LAST_SCRIPT_WRITE_MS": nowStr
     });
+    invalidateAppCache();
   } catch (_) {}
 }
 
@@ -1527,11 +1528,9 @@ function extractField(body, fieldName) {
   return val;
 }
 
-function extractBrand(subject, body) {
-  const fullText = (subject || "") + "\n" + (body || "");
-  const provider = extractField(body || "", "Service Provider") || "";
-  const combined = (provider + " " + fullText).toLowerCase();
-
+function matchBrandText(text) {
+  const combined = String(text || "").toLowerCase();
+  if (!combined) return "Other";
   if (combined.includes("four fountains") || combined.includes("fourfountains")) return "FourFountains";
   if (combined.includes("lakme") || combined.includes("lakmé")) return "Lakme";
   if (combined.includes("uber")) return "Uber";
@@ -1549,8 +1548,14 @@ function extractBrand(subject, body) {
   if (combined.includes("tattva")) return "TattvaSpa";
   if (combined.includes("swiggy")) return "SwiggyOne";
   if (combined.includes("itc hotels") || combined.includes("itc limited") || combined.includes("club itc") || /\bitc\b/.test(combined)) return "ITC";
-
   return "Other";
+}
+
+function extractBrand(subject, body) {
+  const provider = extractField(body || "", "Service Provider") || "";
+  const primaryMatch = matchBrandText((subject || "") + "\n" + provider);
+  if (primaryMatch !== "Other") return primaryMatch;
+  return matchBrandText(body || "");
 }
 
 function extractAmount(body, brand) {
@@ -5974,7 +5979,8 @@ function doGet(e) {
                 cooldowns: cObj.cooldowns || [],
                 bankAccounts: bObj.accounts || [],
                 systemStatus: cObj.systemStatus || {},
-                version: versionInfo.version,
+                cacheUnsafe: !!versionInfo.driveCheckSkipped,
+                version: versionInfo.driveCheckSkipped ? 0 : versionInfo.version,
                 verCore: versionInfo.verCore,
                 verBanks: versionInfo.verBanks,
                 verVouchers: versionInfo.verVouchers,
@@ -5998,7 +6004,8 @@ function doGet(e) {
                 cached: true,
                 staging: stObj.staging || [],
                 unassigned: stObj.unassigned || [],
-                version: versionInfo.version,
+                cacheUnsafe: !!versionInfo.driveCheckSkipped,
+                version: versionInfo.driveCheckSkipped ? 0 : versionInfo.version,
                 verCore: versionInfo.verCore,
                 verBanks: versionInfo.verBanks,
                 verVouchers: versionInfo.verVouchers,
@@ -6028,7 +6035,8 @@ function doGet(e) {
                 buckets: buckets,
                 cached: true,
                 vouchers: bObj.vouchers || [],
-                version: versionInfo.version,
+                cacheUnsafe: !!versionInfo.driveCheckSkipped,
+                version: versionInfo.driveCheckSkipped ? 0 : versionInfo.version,
                 verCore: versionInfo.verCore,
                 verBanks: versionInfo.verBanks,
                 verVouchers: versionInfo.verVouchers,
@@ -6652,6 +6660,7 @@ function doPost(e) {
     try {
       const ACTION_PARTITIONS = {
         SAVE_CARD: ['CORE'],
+        SAVE_BANK_ACCOUNT_FIELD: ['BANKS'],
         BLOCK_CARD: ['CORE'],
         BLOCK_AND_REPLACE_CARD: ['CORE'],
         UNBLOCK_CARD: ['CORE'],
@@ -6924,15 +6933,25 @@ function doPost(e) {
         }));
       }
 
-      // Guard against illegal New -> Redeemed transition
+      // Guard against illegal New -> Redeemed or manual view-only (ITC) transitions
+      const isDirectItcReq = MANUAL_VIEW_ONLY_SHEETS.has(String(data.brand || '').trim().toUpperCase())
+        || items.some(it => MANUAL_VIEW_ONLY_SHEETS.has(String(it.brand || '').trim().toUpperCase()));
+      if (isDirectItcReq) {
+        return ContentService.createTextOutput(JSON.stringify({
+          success: false,
+          error: "ITC is a manually maintained view-only sheet and cannot be moved to Redeemed."
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
       if (data.brand === "New" || items.some(it => it.brand === "New")) {
         return ContentService.createTextOutput(JSON.stringify({
+          success: false,
           error: "Illegal transition: Vouchers in 'New' tab cannot be moved directly to Redeemed. Approve to brand tab first."
         })).setMimeType(ContentService.MimeType.JSON);
       }
 
       if (!items.length) {
         return ContentService.createTextOutput(JSON.stringify({
+          success: false,
           error: "No vouchers specified for redemption."
         })).setMimeType(ContentService.MimeType.JSON);
       }
@@ -7004,7 +7023,7 @@ function doPost(e) {
           }
         });
 
-        // Determine all sheets that need inspecting
+        // Determine all sheets that need inspecting (keyed strictly by canonical sheet name)
         const allSheets = ss.getSheets();
         const targetSheetsMap = new Map();
 
@@ -7013,21 +7032,23 @@ function doPost(e) {
             for (const s of allSheets) {
               const sName = s.getName();
               if (!isScannableBrandSheet(sName)) continue;
-              if (!targetSheetsMap.has(s)) targetSheetsMap.set(s, []);
-              targetSheetsMap.get(s).push(...bItems);
+              if (!targetSheetsMap.has(sName)) targetSheetsMap.set(sName, { sheet: s, items: [] });
+              targetSheetsMap.get(sName).items.push(...bItems);
             }
           } else {
             const directSheet = ss.getSheetByName(brandName);
             if (directSheet && isScannableBrandSheet(directSheet.getName())) {
-              if (!targetSheetsMap.has(directSheet)) targetSheetsMap.set(directSheet, []);
-              targetSheetsMap.get(directSheet).push(...bItems);
+              const dName = directSheet.getName();
+              if (!targetSheetsMap.has(dName)) targetSheetsMap.set(dName, { sheet: directSheet, items: [] });
+              targetSheetsMap.get(dName).items.push(...bItems);
             }
           }
         }
 
         // Process each target brand sheet with Single-Pass Bottom-Up Descending Deletion
-        for (const [sheet, sheetItems] of targetSheetsMap.entries()) {
-          const sName = sheet.getName();
+        for (const [sName, entry] of targetSheetsMap.entries()) {
+          const sheet = entry.sheet;
+          const sheetItems = entry.items;
           if (!isScannableBrandSheet(sName)) continue;
 
           const vals = sheet.getDataRange().getValues();
@@ -7112,8 +7133,7 @@ function doPost(e) {
           const scannedSheets = new Set(targetSheetsMap.keys());
           for (const sheet of allSheets) {
             const sName = sheet.getName();
-            if (SYSTEM_SHEET_NAMES.has(sName) && !UNASSIGNED_SHEET_NAMES.has(sName)) continue;
-            if (sName === "Cards" || scannedSheets.has(sheet)) continue;
+            if (!isScannableBrandSheet(sName) || scannedSheets.has(sName)) continue;
 
             const vals = sheet.getDataRange().getValues();
             if (vals.length <= 1) continue;
@@ -7388,14 +7408,20 @@ function doPost(e) {
         for (let i = 1; i < aRows.length; i++) {
           const rowCardNum = String(aRows[i][4] || '').replace(/['\s]/g, '').trim();
           if (rowCardNum === targetCardNum || (targetCardNum.length === 4 && rowCardNum.endsWith(targetCardNum))) {
-            if (card.bank) aSheet.getRange(i + 1, 1).setValue(card.bank);
-            if (card.cardType || card.type) aSheet.getRange(i + 1, 2).setValue(card.cardType || card.type);
-            if (card.status) aSheet.getRange(i + 1, 8).setValue(card.status.toUpperCase());
-            if (card.notes !== undefined) aSheet.getRange(i + 1, 9).setValue(card.notes);
-            if (card.cardName || card.name || card.nick) aSheet.getRange(i + 1, 3).setValue(card.cardName || card.name || card.nick);
-            if (card.linkedAccount !== undefined) aSheet.getRange(i + 1, 4).setValue(card.linkedAccount ? `'${card.linkedAccount}` : 'NA');
-            if (card.expiry) aSheet.getRange(i + 1, 6).setValue(card.expiry.startsWith("'") ? card.expiry : `'${card.expiry}`);
-            if (card.cvv) aSheet.getRange(i + 1, 7).setValue(card.cvv.startsWith("'") ? card.cvv : `'${card.cvv}`);
+            if (card.bank) aSheet.getRange(i + 1, 1).setValue(String(card.bank));
+            if (card.cardType || card.type) aSheet.getRange(i + 1, 2).setValue(String(card.cardType || card.type));
+            if (card.status) aSheet.getRange(i + 1, 8).setValue(String(card.status).toUpperCase());
+            if (card.notes !== undefined) aSheet.getRange(i + 1, 9).setValue(String(card.notes));
+            if (card.cardName || card.name || card.nick) aSheet.getRange(i + 1, 3).setValue(String(card.cardName || card.name || card.nick));
+            if (card.linkedAccount !== undefined) aSheet.getRange(i + 1, 4).setValue(card.linkedAccount ? `'${String(card.linkedAccount).replace(/^'/, '')}` : 'NA');
+            if (card.expiry) {
+              const expStr = String(card.expiry);
+              aSheet.getRange(i + 1, 6).setValue(expStr.startsWith("'") ? expStr : `'${expStr}`);
+            }
+            if (card.cvv) {
+              const cvvStr = String(card.cvv);
+              aSheet.getRange(i + 1, 7).setValue(cvvStr.startsWith("'") ? cvvStr : `'${cvvStr}`);
+            }
             aSheet.getRange(i + 1, 23).setValue(formatISTTimestamp(new Date()));
             updated = true;
             break;
@@ -7403,55 +7429,19 @@ function doPost(e) {
         }
       }
 
-      const cSheet = getOrInitCardsSheet(ss);
-      const cardId = String(card.id || ('c-' + Date.now())).trim();
       if (!updated) {
-        const rows = cSheet.getDataRange().getValues();
-        let found = false;
-
-        for (let i = 1; i < rows.length; i++) {
-          if (String(rows[i][0]).trim() === cardId) {
-            cSheet.getRange(i + 1, 2).setValue(card.bank || rows[i][1]);
-            cSheet.getRange(i + 1, 3).setValue(card.type || rows[i][2]);
-            cSheet.getRange(i + 1, 4).setValue(card.network || rows[i][3] || 'RuPay');
-            cSheet.getRange(i + 1, 5).setValue(card.bin ? `'${card.bin}` : rows[i][4]);
-            cSheet.getRange(i + 1, 6).setValue(card.last4 ? `'${card.last4}` : rows[i][5]);
-            cSheet.getRange(i + 1, 7).setValue(card.nick || rows[i][6]);
-            cSheet.getRange(i + 1, 8).setValue(card.status || rows[i][7]);
-            cSheet.getRange(i + 1, 9).setValue(card.claimed !== undefined ? Number(card.claimed) : rows[i][8]);
-            cSheet.getRange(i + 1, 10).setValue(card.total !== undefined ? Number(card.total) : rows[i][9]);
-            cSheet.getRange(i + 1, 11).setValue(card.blockedDate || rows[i][10]);
-            cSheet.getRange(i + 1, 12).setValue(card.notes || rows[i][11]);
-            cSheet.getRange(i + 1, 13).setValue(formatISTTimestamp(new Date()));
-            found = true;
-            break;
-          }
-        }
-
-        if (!found) {
-          appendCleanDataRow(cSheet, [
-            cardId,
-            card.bank || 'RuPay Card',
-            card.type || 'RuPay Select',
-            card.network || 'RuPay',
-            card.bin ? `'${card.bin}` : '',
-            card.last4 ? `'${card.last4}` : '',
-            card.nick || 'New Card',
-            card.status || 'active',
-            card.claimed !== undefined ? Number(card.claimed) : 0,
-            card.total !== undefined ? Number(card.total) : 5,
-            card.blockedDate || '',
-            card.notes || '',
-            formatISTTimestamp(new Date())
-          ]);
-        }
+        return ContentService.createTextOutput(JSON.stringify({
+          success: false,
+          action: "SAVE_CARD",
+          error: "Card not found in Active Cards"
+        })).setMimeType(ContentService.MimeType.JSON);
       }
 
       SpreadsheetApp.flush();
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         action: "SAVE_CARD",
-        id: cardId
+        id: targetCardNum
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -8394,8 +8384,9 @@ function doPost(e) {
       const comp = parseDateComponents(dateStr);
       if (dateStr && !comp) {
         return ContentService.createTextOutput(JSON.stringify({
+          success: false,
           error: "Invalid date format. Expected DD/MM/YY.",
-          action: "MARK_VOUCHER_AS_SOLD"
+          action: "RECORD_INCOME_ENTRY"
         })).setMimeType(ContentService.MimeType.JSON);
       }
       const dateMs = comp ? new Date(comp.year, comp.month - 1, comp.day).getTime() : 0;
@@ -8566,6 +8557,7 @@ function doPost(e) {
       const comp = parseDateComponents(dateStr);
       if (dateStr && !comp) {
         return ContentService.createTextOutput(JSON.stringify({
+          success: false,
           error: "Invalid date format. Expected DD/MM/YY.",
           action: "MARK_VOUCHER_AS_SOLD"
         })).setMimeType(ContentService.MimeType.JSON);
@@ -8650,8 +8642,18 @@ function doPost(e) {
           }
         }
       } else {
-        // Find in Brand/Misc tab without auto-creating an empty Unassigned tab just to search
-        const brandSheet = ss.getSheetByName(targetBrand) || ss.getSheetByName(rawBrand) || ss.getSheetByName("Misc");
+        if (MANUAL_VIEW_ONLY_SHEETS.has(String(targetBrand || '').trim().toUpperCase()) || MANUAL_VIEW_ONLY_SHEETS.has(String(rawBrand || '').trim().toUpperCase())) {
+          return ContentService.createTextOutput(JSON.stringify({
+            success: false,
+            action: "MARK_VOUCHER_AS_SOLD",
+            error: "ITC is a manually maintained view-only sheet and cannot be marked sold."
+          })).setMimeType(ContentService.MimeType.JSON);
+        }
+        // Find in Brand/Misc tab cleanly, refusing to touch manual view-only or system sheets
+        let brandSheet = ss.getSheetByName(targetBrand) || ss.getSheetByName(rawBrand) || ss.getSheetByName("Misc");
+        if (brandSheet && !isScannableBrandSheet(brandSheet.getName())) {
+          brandSheet = null;
+        }
         if (brandSheet) {
           const bRows = brandSheet.getDataRange().getValues();
           const targetBidUpper = rawBid.replace(/^'/, '').trim().toUpperCase();
@@ -8969,7 +8971,16 @@ function doPost(e) {
                   unmarkedNewRow = newSheet.getLastRow();
                 }
               } else {
-                const brandSheet = getTargetBrandSheet(ss, brand || String(rVals[i][0] || ''));
+                const rawRestoreTab = origTab || brand || String(rVals[i][0] || '');
+                const canonicalRestore = extractBrand(rawRestoreTab, "");
+                const restoreTargetBrand = (canonicalRestore && canonicalRestore !== "Other") ? canonicalRestore : rawRestoreTab;
+                if (MANUAL_VIEW_ONLY_SHEETS.has(restoreTargetBrand)) {
+                  return ContentService.createTextOutput(JSON.stringify({
+                    success: false,
+                    error: "Cannot restore directly into manual view-only ITC sheet."
+                  })).setMimeType(ContentService.MimeType.JSON);
+                }
+                const brandSheet = getTargetBrandSheet(ss, rawRestoreTab);
                 if (brandSheet) {
                   const bVals = brandSheet.getDataRange().getValues();
                   let existingBrandRow = -1;
@@ -9074,6 +9085,59 @@ function doPost(e) {
     if (data.action === "PROMOTE_TOMBSTONES") {
       const result = promoteTombstones(ss, true);
       return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 18. Persist inline Customer ID or UPI VPA edit on "Bank Accounts" sheet
+    if (data.action === "SAVE_BANK_ACCOUNT_FIELD") {
+      const accountId = String(data.accountId || data.id || '').trim();
+      const accNumber = String(data.accNumber || '').replace(/['\s]/g, '').trim();
+      const field = String(data.field || '').trim();
+      if (!['custId', 'upi'].includes(field) || (!accountId && !accNumber)) {
+        return ContentService.createTextOutput(JSON.stringify({
+          error: "Invalid bank account field update request."
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      const bSheet = ss.getSheetByName("Bank Accounts");
+      if (!bSheet) {
+        return ContentService.createTextOutput(JSON.stringify({
+          error: '"Bank Accounts" sheet not found'
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      const bVals = bSheet.getDataRange().getValues();
+      const headers = bVals.length > 0 ? bVals[0].map(h => String(h || '').trim()) : [];
+      const idCol = Math.max(0, headers.indexOf("Account_ID"));
+      const numCol = headers.indexOf("Account_Number") >= 0 ? headers.indexOf("Account_Number") : 7;
+      const targetHeader = field === 'custId' ? "Customer_ID" : "UPI_VPA";
+      const targetCol = headers.indexOf(targetHeader) >= 0 ? headers.indexOf(targetHeader) : (field === 'custId' ? 10 : 9);
+      const updCol = headers.indexOf("Last_Updated");
+      const rawVal = data.value === null || data.value === undefined ? '' : String(data.value).trim();
+      let updatedRow = -1;
+      for (let r = 1; r < bVals.length; r++) {
+        const rId = String(bVals[r][idCol] || '').trim();
+        const rNum = String(bVals[r][numCol] || '').replace(/['\s]/g, '').trim();
+        if ((accountId && rId === accountId) || (accNumber && rNum === accNumber)) {
+          const cell = bSheet.getRange(r + 1, targetCol + 1);
+          if (field === 'custId') cell.setNumberFormat('@');
+          cell.setValue(field === 'custId' && rawVal ? `'${rawVal.replace(/^'/, '')}` : rawVal);
+          if (updCol >= 0) bSheet.getRange(r + 1, updCol + 1).setValue(formatISTTimestamp(new Date()));
+          updatedRow = r + 1;
+          break;
+        }
+      }
+      if (updatedRow === -1) {
+        return ContentService.createTextOutput(JSON.stringify({
+          error: "Bank account row not found in Bank Accounts sheet."
+        })).setMimeType(ContentService.MimeType.JSON);
+      }
+      SpreadsheetApp.flush();
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        action: "SAVE_BANK_ACCOUNT_FIELD",
+        accountId: accountId,
+        field: field,
+        value: rawVal,
+        updatedRow: updatedRow
+      })).setMimeType(ContentService.MimeType.JSON);
     }
 
     return ContentService.createTextOutput(JSON.stringify({
