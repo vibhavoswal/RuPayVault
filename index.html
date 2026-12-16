@@ -3135,11 +3135,11 @@
           <div>
             <div class="flex items-center justify-between mb-1">
               <label for="ms-input-date" class="text-[11px] font-semibold text-neutral-300">Sale Date</label>
-              <button type="button" onclick="openNativeDatePicker()" class="relative text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-0.5 active:scale-95 transition-all" title="Open Calendar">
+              <label for="ms-native-date-picker" class="relative text-[10px] text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-0.5 active:scale-95 transition-all cursor-pointer" title="Open Calendar">
                 <svg aria-hidden="true" class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/></svg>
                 <span>Calendar</span>
                 <input type="date" id="ms-native-date-picker" aria-label="Pick sale date" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" onchange="onNativeDatePicked(this.value)">
-              </button>
+              </label>
             </div>
             <div class="relative flex items-center">
               <button type="button" onclick="openNativeDatePicker()" class="absolute left-2.5 text-neutral-400 hover:text-emerald-400 transition-colors" title="Pick date">
@@ -3279,8 +3279,8 @@
         <!-- 2. Voucher Code -->
         <div class="space-y-1">
           <label for="misc-voucher-code" class="block text-xs font-bold text-neutral-300">Voucher Code <span class="text-rose-400">*</span></label>
-          <input type="text" id="misc-voucher-code" placeholder="Enter voucher code" required
-                 class="w-full font-mono-apple uppercase bg-black/60 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors">
+          <input type="text" id="misc-voucher-code" placeholder="Enter voucher code or link" required
+                 class="w-full font-mono-apple bg-black/60 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-emerald-500 transition-colors">
         </div>
 
         <!-- 3. PIN (Optional) -->
@@ -10541,6 +10541,64 @@
       }
     }
 
+    function mergeRemoteBankAccounts(remoteAccounts) {
+      const prevById = new Map();
+      const prevByNum = new Map();
+      (state.bankAccounts || []).forEach(a => {
+        const ak = String(a.Account_ID || a.id || '').trim();
+        const an = String(a.Account_Number || a.accNumber || '').replace(/['\s]/g, '').trim();
+        if (ak) prevById.set(ak, a);
+        if (an) prevByNum.set(an, a);
+      });
+      const pendingBankEdits = new Map();
+      UniversalMutationJournal.getAll().filter(e => e.action === 'SAVE_BANK_ACCOUNT_FIELD').forEach(e => {
+        if (e.patch && e.patch.accountId && e.patch.field) {
+          pendingBankEdits.set(`id:${e.patch.accountId}:${e.patch.field}`, e.patch.value);
+        }
+        if (e.patch && e.patch.accNumber && e.patch.field) {
+          const pn = String(e.patch.accNumber).replace(/['\s]/g, '').trim();
+          if (pn) pendingBankEdits.set(`num:${pn}:${e.patch.field}`, e.patch.value);
+        }
+      });
+      return remoteAccounts.map(acc => {
+        const k = String(acc.Account_ID || acc.id || '').trim();
+        const num = String(acc.Account_Number || acc.accNumber || '').replace(/['\s]/g, '').trim();
+        const prev = (k ? prevById.get(k) : null) || (num ? prevByNum.get(num) : null);
+        const merged = { ...acc };
+        const prevCust = prev && (prev.custId ?? prev.Customer_ID);
+        const remoteCust = String(acc.Customer_ID ?? acc.custId ?? '').replace(/^'/, '').trim();
+        if (!remoteCust && prevCust !== undefined && prevCust !== null && String(prevCust).trim() !== '') {
+          merged.custId = String(prevCust).replace(/^'/, '').trim();
+          merged.Customer_ID = merged.custId;
+        }
+        const prevUpi = prev && (prev.upi ?? prev.UPI_VPA);
+        const remoteUpi = String(acc.UPI_VPA ?? acc.upi ?? '').trim();
+        if (!remoteUpi && prevUpi !== undefined && prevUpi !== null && String(prevUpi).trim() !== '') {
+          merged.upi = String(prevUpi).trim();
+          merged.UPI_VPA = merged.upi;
+        }
+        if (k && pendingBankEdits.has(`id:${k}:custId`)) {
+          const pv = pendingBankEdits.get(`id:${k}:custId`);
+          merged.custId = pv;
+          merged.Customer_ID = pv === null || pv === undefined ? '' : pv;
+        } else if (num && pendingBankEdits.has(`num:${num}:custId`)) {
+          const pv = pendingBankEdits.get(`num:${num}:custId`);
+          merged.custId = pv;
+          merged.Customer_ID = pv === null || pv === undefined ? '' : pv;
+        }
+        if (k && pendingBankEdits.has(`id:${k}:upi`)) {
+          const pu = pendingBankEdits.get(`id:${k}:upi`);
+          merged.upi = pu;
+          merged.UPI_VPA = pu === null || pu === undefined ? '' : pu;
+        } else if (num && pendingBankEdits.has(`num:${num}:upi`)) {
+          const pu = pendingBankEdits.get(`num:${num}:upi`);
+          merged.upi = pu;
+          merged.UPI_VPA = pu === null || pu === undefined ? '' : pu;
+        }
+        return merged;
+      });
+    }
+
     function syncBankAccountsQuietly() {
       if (!securityState.isUnlocked) return;
       const myEpoch = mutationEpoch;
@@ -10551,25 +10609,7 @@
         .then(async data => {
           if (!securityState.isUnlocked || myEpoch !== mutationEpoch || pendingMutationsCount > 0) return;
           if (data && data.success && Array.isArray(data.accounts) && data.accounts.length > 0) {
-            const prevMap = new Map((state.bankAccounts || []).map(a => [String(a.Account_ID || a.id || ''), a]));
-            const pendingBankEdits = new Map();
-            UniversalMutationJournal.getAll().filter(e => e.action === 'SAVE_BANK_ACCOUNT_FIELD').forEach(e => {
-              if (e.patch && e.patch.accountId && e.patch.field) {
-                pendingBankEdits.set(`${e.patch.accountId}:${e.patch.field}`, e.patch.value);
-              }
-            });
-            state.bankAccounts = data.accounts.map(acc => {
-              const k = String(acc.Account_ID || acc.id || '');
-              const prev = k ? prevMap.get(k) : null;
-              const merged = prev ? {
-                ...acc,
-                custId: (prev.custId !== undefined && prev.custId !== null && prev.custId !== '') ? prev.custId : acc.custId,
-                upi: (prev.upi !== undefined && prev.upi !== null && prev.upi !== '') ? prev.upi : acc.upi
-              } : { ...acc };
-              if (k && pendingBankEdits.has(`${k}:custId`)) merged.custId = pendingBankEdits.get(`${k}:custId`);
-              if (k && pendingBankEdits.has(`${k}:upi`)) merged.upi = pendingBankEdits.get(`${k}:upi`);
-              return merged;
-            });
+            state.bankAccounts = mergeRemoteBankAccounts(data.accounts);
             remoteAppliedSlices.bankAccounts = true;
             await saveEncryptedBankAccounts(state.bankAccounts);
             if (state.activeWorkspace === 'banks') {
@@ -11052,7 +11092,8 @@
 
           // PRESERVATION MERGE: Any in-flight Misc voucher additions NOT yet returned by remote Google Sheet
           UniversalMutationJournal.getMiscAdds().forEach(misc => {
-            const cUpper = String(misc.code || '').replace(/^'/, '').trim().toUpperCase();
+            const rawMiscCode = String(misc.code || '').replace(/^'/, '').trim();
+            const cUpper = rawMiscCode.toUpperCase();
             if (!cUpper || isIdentifierQuarantined(cUpper, 'voucher') || isVoucherRedeemed({ code: cUpper })) return;
             if (seenCodes.has(cUpper)) {
               UniversalMutationJournal.remove(`misc_${cUpper}`);
@@ -11065,7 +11106,7 @@
               brand: 'Misc',
               title: brandName + ' Voucher',
               amount: Number(misc.amount) || 500,
-              code: cUpper,
+              code: rawMiscCode,
               pin: misc.pin || null,
               account: brandName,
               card: 'Manual',
@@ -11222,25 +11263,7 @@
         }
 
         if (Array.isArray(data.bankAccounts) && data.bankAccounts.length > 0) {
-          const prevMap = new Map((state.bankAccounts || []).map(a => [String(a.Account_ID || a.id || ''), a]));
-          const pendingBankEdits = new Map();
-          UniversalMutationJournal.getAll().filter(e => e.action === 'SAVE_BANK_ACCOUNT_FIELD').forEach(e => {
-            if (e.patch && e.patch.accountId && e.patch.field) {
-              pendingBankEdits.set(`${e.patch.accountId}:${e.patch.field}`, e.patch.value);
-            }
-          });
-          state.bankAccounts = data.bankAccounts.map(acc => {
-            const k = String(acc.Account_ID || acc.id || '');
-            const prev = k ? prevMap.get(k) : null;
-            const merged = prev ? {
-              ...acc,
-              custId: (prev.custId !== undefined && prev.custId !== null && prev.custId !== '') ? prev.custId : acc.custId,
-              upi: (prev.upi !== undefined && prev.upi !== null && prev.upi !== '') ? prev.upi : acc.upi
-            } : { ...acc };
-            if (k && pendingBankEdits.has(`${k}:custId`)) merged.custId = pendingBankEdits.get(`${k}:custId`);
-            if (k && pendingBankEdits.has(`${k}:upi`)) merged.upi = pendingBankEdits.get(`${k}:upi`);
-            return merged;
-          });
+          state.bankAccounts = mergeRemoteBankAccounts(data.bankAccounts);
           remoteAppliedSlices.bankAccounts = true;
           _saveFlags.bankAccounts = true;
         } else if (Array.isArray(data.bankAccounts)) {
@@ -15072,10 +15095,12 @@
         const valTxnPin = r.Transaction_PIN !== undefined ? String(r.Transaction_PIN || '').replace(/^'/, '').trim() : (r.txnPin !== undefined ? String(r.txnPin || '').trim() : '');
         const valLoginPin = r.Login_PIN !== undefined ? String(r.Login_PIN || '').replace(/^'/, '').trim() : (r.loginPin !== undefined ? String(r.loginPin || '').trim() : '');
         const valNotes = r.Notes !== undefined ? String(r.Notes || '').trim() : (r.notes !== undefined ? String(r.notes || '').trim() : '');
+        const custFallback = ('custId' in r && r.custId !== undefined && r.custId !== null && String(r.custId).trim() !== '') ? String(r.custId).trim() : null;
+        const upiFallback = ('upi' in r && r.upi !== undefined && r.upi !== null && String(r.upi).trim() !== '') ? String(r.upi).trim() : null;
         return {
           ...m,
-          custId: r.Customer_ID !== undefined ? (valCustId || m.custId || null) : ('custId' in r ? r.custId : (m.custId || null)),
-          upi: r.UPI_VPA !== undefined ? (valUpi || m.upi || null) : ('upi' in r ? r.upi : (m.upi || null)),
+          custId: valCustId || custFallback || m.custId || null,
+          upi: valUpi || upiFallback || m.upi || null,
           alias: valAlias || m.alias || null,
           branch: valBranch || m.branch || null,
           signOnPass: valSignOn || m.signOnPass || null,
@@ -15300,7 +15325,7 @@
           masterAcc[field] = val;
         }
         const journalKey = `BANK_${cardId}_${field}`;
-        UniversalMutationJournal.record('SAVE_BANK_ACCOUNT_FIELD', 'bank', journalKey, { accountId: cardId, field, value: val });
+        UniversalMutationJournal.record('SAVE_BANK_ACCOUNT_FIELD', 'bank', journalKey, { accountId: cardId, accNumber: accNum, field, value: val });
         apiFetch('SAVE_BANK_ACCOUNT_FIELD', {
           accountId: cardId,
           accNumber: accNum,
@@ -16188,7 +16213,10 @@
       const aInput = document.getElementById('misc-voucher-amount');
 
       const brandName = bInput ? bInput.value.trim() : '';
-      const rawCode = cInput ? cInput.value.trim().toUpperCase() : '';
+      const inputVal = cInput ? cInput.value.trim() : '';
+      const isMiscLink = /^https?:\/\//i.test(inputVal) || /[/?=&]/.test(inputVal);
+      const rawCode = isMiscLink ? inputVal : inputVal.toUpperCase();
+      const codeUpper = rawCode.toUpperCase();
       const pin = pInput ? pInput.value.trim() : '';
       const amount = aInput && Number(aInput.value) > 0 ? Number(aInput.value) : 500;
 
@@ -16206,12 +16234,12 @@
       closeAddMiscModal();
 
       // Safeguard 1 & 2: Unquarantine and journal
-      UniversalMutationJournal.unquarantine(rawCode);
-      const journalKey = `misc_${rawCode}`;
+      UniversalMutationJournal.unquarantine(codeUpper);
+      const journalKey = `misc_${codeUpper}`;
       UniversalMutationJournal.record(
         'MISC_VOUCHER_ADD',
         'voucher',
-        rawCode,
+        codeUpper,
         { brandName, code: rawCode, pin, amount },
         [journalKey]
       );
@@ -16236,7 +16264,7 @@
       const prevVouchers = state.vouchers.map(v => ({ ...v }));
       const dupIdx = state.vouchers.findIndex(v =>
         String(v.brand || '').trim() === 'Misc' &&
-        String(v.code || '').replace(/^'/, '').trim().toUpperCase() === rawCode
+        String(v.code || '').replace(/^'/, '').trim().toUpperCase() === codeUpper
       );
       if (dupIdx !== -1) {
         state.vouchers[dupIdx] = { ...state.vouchers[dupIdx], bookingId: brandName, account: brandName, pin: pin || null, amount: amount, displayInUI: true };

@@ -659,10 +659,14 @@ function readPartitionVersionsFast() {
   };
 }
 
-function getManualDriveGraceMs(lastScriptWriteMs, nowMs) {
-  const age = nowMs - (Number(lastScriptWriteMs) || 0);
-  // Keep 4500ms grace across Drive's async timestamp lag window after script writes so warm CacheService is preserved
-  return (age >= 0 && age < 45000) ? 4500 : 1000;
+function getManualDriveGraceMs(lastScriptWriteMs, nowMs, lastUpdatedMs) {
+  const writeMs = Number(lastScriptWriteMs) || 0;
+  const updMs = Number(lastUpdatedMs) || 0;
+  const age = nowMs - writeMs;
+  // Keep 4500ms grace both during the immediate post-write window AND while lastUpdatedMs still equals the last script write
+  // so Drive's ~1.5-4s async timestamp lag never false-wipes cache hours later.
+  const awaitingOwnDriveFlush = writeMs > 0 && Math.abs(updMs - writeMs) < 1000;
+  return (awaitingOwnDriveFlush || (age >= 0 && age < 45000)) ? 4500 : 1000;
 }
 
 function syncLastUpdatedAfterDummyCleanup() {
@@ -697,13 +701,13 @@ function getDataVersionInfo(ss, forceDriveCheck, hasLock) {
       if (!recentDriveCheck) {
         const nowMs = Date.now();
         const driveUpdated = DriveApp.getFileById(targetId).getLastUpdated().getTime();
-        const graceMs = getManualDriveGraceMs(info.lastScriptWriteMs, nowMs);
+        const graceMs = getManualDriveGraceMs(info.lastScriptWriteMs, nowMs, lastUpdatedNum);
         let driveVerified = false;
         if (driveUpdated > (lastUpdatedNum + graceMs)) {
           const applyBump = function() {
             const latest = readPartitionVersionsFast();
             scriptPropsOut = latest.scriptProps;
-            const latestGraceMs = getManualDriveGraceMs(latest.lastScriptWriteMs, Date.now());
+            const latestGraceMs = getManualDriveGraceMs(latest.lastScriptWriteMs, Date.now(), latest.lastUpdated);
             if (driveUpdated > (latest.lastUpdated + latestGraceMs)) {
               verNum = latest.version + 1;
               vCore = latest.verCore + 1;
@@ -6089,7 +6093,8 @@ function doGet(e) {
 
         if (!verMatched && attempt === 0) continue;
 
-        if (verMatched) {
+        const coldCacheSafe = !!(verMatched && !versionInfo.driveCheckSkipped);
+        if (coldCacheSafe) {
           if (part === "core") {
             storePartitionCaches(cache, postVer, { saveCore: true, saveBanks: true }, parsed);
           } else if (part === "staging_income") {
@@ -6108,8 +6113,8 @@ function doGet(e) {
           bucket: bucket,
           buckets: buckets,
           source: fetched.source,
-          cacheUnsafe: !verMatched,
-          version: verMatched ? postVer.version : 0,
+          cacheUnsafe: !coldCacheSafe,
+          version: coldCacheSafe ? postVer.version : 0,
           verCore: postVer.verCore,
           verBanks: postVer.verBanks,
           verVouchers: postVer.verVouchers,
@@ -9111,21 +9116,34 @@ function doPost(e) {
       const targetCol = headers.indexOf(targetHeader) >= 0 ? headers.indexOf(targetHeader) : (field === 'custId' ? 10 : 9);
       const updCol = headers.indexOf("Last_Updated");
       const rawVal = data.value === null || data.value === undefined ? '' : String(data.value).trim();
-      let updatedRow = -1;
-      for (let r = 1; r < bVals.length; r++) {
-        const rId = String(bVals[r][idCol] || '').trim();
-        const rNum = String(bVals[r][numCol] || '').replace(/['\s]/g, '').trim();
-        if ((accountId && rId === accountId) || (accNumber && rNum === accNumber)) {
-          const cell = bSheet.getRange(r + 1, targetCol + 1);
-          if (field === 'custId') cell.setNumberFormat('@');
-          cell.setValue(field === 'custId' && rawVal ? `'${rawVal.replace(/^'/, '')}` : rawVal);
-          if (updCol >= 0) bSheet.getRange(r + 1, updCol + 1).setValue(formatISTTimestamp(new Date()));
-          updatedRow = r + 1;
-          break;
+      let targetIdx = -1;
+      if (accountId) {
+        for (let r = 1; r < bVals.length; r++) {
+          if (String(bVals[r][idCol] || '').trim() === accountId) {
+            targetIdx = r;
+            break;
+          }
         }
+      }
+      if (targetIdx === -1 && accNumber) {
+        for (let r = 1; r < bVals.length; r++) {
+          if (String(bVals[r][numCol] || '').replace(/['\s]/g, '').trim() === accNumber) {
+            targetIdx = r;
+            break;
+          }
+        }
+      }
+      let updatedRow = -1;
+      if (targetIdx >= 1) {
+        const cell = bSheet.getRange(targetIdx + 1, targetCol + 1);
+        if (field === 'custId') cell.setNumberFormat('@');
+        cell.setValue(field === 'custId' && rawVal ? `'${rawVal.replace(/^'/, '')}` : rawVal);
+        if (updCol >= 0) bSheet.getRange(targetIdx + 1, updCol + 1).setValue(formatISTTimestamp(new Date()));
+        updatedRow = targetIdx + 1;
       }
       if (updatedRow === -1) {
         return ContentService.createTextOutput(JSON.stringify({
+          success: false,
           error: "Bank account row not found in Bank Accounts sheet."
         })).setMimeType(ContentService.MimeType.JSON);
       }
