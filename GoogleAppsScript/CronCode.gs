@@ -6699,7 +6699,7 @@ function doPost(e) {
         try {
           const preVerLock = readPartitionVersionsFast();
           const driveUpdatedPre = DriveApp.getFileById(SPREADSHEET_ID).getLastUpdated().getTime();
-          if (driveUpdatedPre > (preVerLock.lastUpdated + getManualDriveGraceMs(preVerLock.lastScriptWriteMs, Date.now()))) {
+          if (driveUpdatedPre > (preVerLock.lastUpdated + getManualDriveGraceMs(preVerLock.lastScriptWriteMs, Date.now(), preVerLock.lastUpdated))) {
             manualEditBeforeWrite = true;
           }
         } catch (_) {}
