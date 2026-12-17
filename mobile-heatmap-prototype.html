@@ -3,435 +3,1267 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>Quarterly Tracker · Mobile Heatmap Prototype</title>
+  <title>Quarterly Tracker · Apple Design Prototype</title>
   <style>
     :root {
-      --bg-outer: #050507;
-      --bg-app: #0c0c0f;
-      --bg-surface: #141418;
-      --bg-elevated: #1c1c22;
-      --bg-subtle: #18181e;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text-main: #f4f4f5;
-      --text-sub: #a1a1aa;
-      --text-muted: #71717a;
+      --bg-outer: #000000;
+      --bg-canvas: #000000;
+      --bg-card: #1c1c1e;
+      --bg-elevated: #2c2c2e;
+      --bg-fill: rgba(120, 120, 128, 0.24);
+      --bg-fill-secondary: rgba(120, 120, 128, 0.16);
+      --sep: rgba(255, 255, 255, 0.09);
+      --sep-strong: rgba(255, 255, 255, 0.18);
+      --glass: rgba(22, 22, 24, 0.78);
+      --glass-card: rgba(36, 36, 39, 0.86);
 
-      --emerald: #0C8C46;
-      --emerald-bg: rgba(16, 185, 129, 0.16);
-      --emerald-border: rgba(16, 185, 129, 0.42);
-      --emerald-text: #34d399;
+      --label-1: #ffffff;
+      --label-2: rgba(235, 235, 245, 0.68);
+      --label-3: rgba(235, 235, 245, 0.42);
 
-      --rose-bg: rgba(244, 63, 94, 0.17);
-      --rose-border: rgba(244, 63, 94, 0.46);
-      --rose-text: #fb7185;
+      --tint-green: #30d158;
+      --tint-green-bg: rgba(48, 209, 88, 0.15);
+      --tint-green-border: rgba(48, 209, 88, 0.34);
 
-      --amber-bg: rgba(245, 158, 11, 0.16);
-      --amber-border: rgba(245, 158, 11, 0.44);
-      --amber-text: #fbbf24;
+      --tint-red: #ff453a;
+      --tint-red-bg: rgba(255, 69, 58, 0.16);
+      --tint-red-border: rgba(255, 69, 58, 0.36);
 
-      --cyan-bg: rgba(6, 182, 212, 0.16);
-      --cyan-border: rgba(6, 182, 212, 0.42);
-      --cyan-text: #22d3ee;
+      --tint-cyan: #32ade6;
+      --tint-cyan-bg: rgba(50, 173, 230, 0.16);
+      --tint-cyan-border: rgba(50, 173, 230, 0.36);
 
-      --muted-bg: rgba(113, 113, 122, 0.14);
-      --muted-border: rgba(113, 113, 122, 0.28);
-      --glass: rgba(12, 12, 15, 0.88);
+      --tint-amber: #ffd60a;
+      --tint-amber-text: #ffd60a;
+      --tint-amber-bg: rgba(255, 214, 10, 0.14);
+      --tint-amber-border: rgba(255, 214, 10, 0.36);
+
+      --tint-muted-bg: rgba(142, 142, 147, 0.14);
+      --tint-muted-border: rgba(142, 142, 147, 0.24);
+      --thumb-bg: #3a3a3c;
+      --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.28);
+      --shadow-sheet: 0 -20px 50px rgba(0, 0, 0, 0.6);
     }
 
     html.light {
-      --bg-outer: #e2e8f0;
-      --bg-app: #f4f6f9;
-      --bg-surface: #ffffff;
+      --bg-outer: #e5e5ea;
+      --bg-canvas: #f2f2f7;
+      --bg-card: #ffffff;
       --bg-elevated: #ffffff;
-      --bg-subtle: #f1f5f9;
-      --border: rgba(15, 23, 42, 0.09);
-      --border-strong: rgba(15, 23, 42, 0.17);
-      --text-main: #0f172a;
-      --text-sub: #475569;
-      --text-muted: #64748b;
+      --bg-fill: rgba(120, 120, 128, 0.14);
+      --bg-fill-secondary: rgba(120, 120, 128, 0.09);
+      --sep: rgba(60, 60, 67, 0.10);
+      --sep-strong: rgba(60, 60, 67, 0.18);
+      --glass: rgba(242, 242, 247, 0.84);
+      --glass-card: rgba(255, 255, 255, 0.90);
 
-      --emerald-bg: #dcfce7;
-      --emerald-border: #86efac;
-      --emerald-text: #047857;
+      --label-1: #000000;
+      --label-2: rgba(60, 60, 67, 0.72);
+      --label-3: rgba(60, 60, 67, 0.45);
 
-      --rose-bg: #ffe4e6;
-      --rose-border: #fda4af;
-      --rose-text: #be123c;
+      --tint-green: #1e8e3e;
+      --tint-green-bg: rgba(52, 199, 89, 0.14);
+      --tint-green-border: rgba(52, 199, 89, 0.34);
 
-      --amber-bg: #fef3c7;
-      --amber-border: #fcd34d;
-      --amber-text: #b45309;
+      --tint-red: #d70015;
+      --tint-red-bg: rgba(255, 59, 48, 0.12);
+      --tint-red-border: rgba(255, 59, 48, 0.32);
 
-      --cyan-bg: #cffafe;
-      --cyan-border: #67e8f9;
-      --cyan-text: #0e7490;
+      --tint-cyan: #0071a4;
+      --tint-cyan-bg: rgba(50, 173, 230, 0.14);
+      --tint-cyan-border: rgba(0, 113, 164, 0.28);
 
-      --muted-bg: #e2e8f0;
-      --muted-border: #cbd5e1;
-      --glass: rgba(244, 246, 249, 0.9);
+      --tint-amber: #b25000;
+      --tint-amber-text: #a24900;
+      --tint-amber-bg: rgba(255, 159, 10, 0.15);
+      --tint-amber-border: rgba(255, 159, 10, 0.38);
+
+      --tint-muted-bg: rgba(142, 142, 147, 0.12);
+      --tint-muted-border: rgba(142, 142, 147, 0.22);
+      --thumb-bg: #ffffff;
+      --shadow-card: 0 1px 6px rgba(0, 0, 0, 0.05), 0 4px 16px rgba(0, 0, 0, 0.03);
+      --shadow-sheet: 0 -18px 44px rgba(0, 0, 0, 0.18);
     }
 
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
     html, body {
-      margin: 0; padding: 0;
+      margin: 0;
+      padding: 0;
       background: var(--bg-outer);
-      color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      color: var(--label-1);
+      font: 400 100%/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
       min-height: 100dvh;
+      overflow-x: hidden;
+      transition: background-color 240ms ease, color 240ms ease;
     }
-    .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
 
-    /* Mobile Phone Shell (full width <= 460px, phone-proportioned on desktop) */
+    .mono {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Interactive press responsiveness (§1 Kill latency) */
+    .tap-target {
+      transition: transform 110ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 110ms ease;
+      will-change: transform;
+      cursor: pointer;
+      user-select: none;
+    }
+    .tap-target.is-pressed {
+      transform: scale(0.962);
+      opacity: 0.88;
+    }
+
+    /* Background Phone Container (pushes back when sheet presents, §12) */
+    .stage-wrap {
+      width: 100%;
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      background: var(--bg-outer);
+      overflow-x: hidden;
+    }
+
     .phone-frame {
       width: 100%;
       max-width: 430px;
       min-height: 100dvh;
-      margin: 0 auto;
-      background: var(--bg-app);
-      border-left: 1px solid var(--border);
-      border-right: 1px solid var(--border);
+      background: var(--bg-canvas);
       display: flex;
       flex-direction: column;
       position: relative;
+      transform-origin: center top;
+      will-change: transform, border-radius;
       overflow-x: clip;
     }
 
-    /* Sticky Top Navigation */
-    .app-header {
-      position: sticky; top: 0; z-index: 30;
+    /* Translucent Floating Top Header (§12 Materials & Scroll Edge) */
+    .ios-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
       background: var(--glass);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-bottom: 1px solid var(--border);
-      padding: 10px 12px;
-      display: flex; flex-direction: column; gap: 8px;
+      backdrop-filter: blur(26px) saturate(190%);
+      -webkit-backdrop-filter: blur(26px) saturate(190%);
+      padding: max(12px, env(safe-area-inset-top)) 16px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
-    .header-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .capsule {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: var(--bg-surface); border: 1px solid var(--border-strong);
-      border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 800; color: var(--text-main);
+    .ios-header::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -10px;
+      height: 10px;
+      pointer-events: none;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.16), transparent);
+      opacity: 0;
+      transition: opacity 220ms ease;
     }
-    .dot-live { width: 7px; height: 7px; border-radius: 999px; background: var(--emerald-text); }
-    .hdr-actions { display: flex; align-items: center; gap: 6px; }
-    .mini-btn {
-      border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-sub);
-      height: 30px; padding: 0 9px; border-radius: 9px; font-size: 11px; font-weight: 700;
-      display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+    .ios-header.scrolled::after {
+      opacity: 1;
     }
-    .mini-btn.active { background: var(--emerald-bg); color: var(--emerald-text); border-color: var(--emerald-border); }
-
-    /* Simulated "Today" + Quarter Strip */
-    .period-strip { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .q-pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg-surface); border: 1px solid var(--border); padding: 3px; border-radius: 10px; flex: 1; }
-    .q-pill {
-      border: 0; background: transparent; color: var(--text-sub); padding: 5px 4px; border-radius: 7px;
-      font-size: 11px; font-weight: 700; cursor: pointer; text-align: center;
-    }
-    .q-pill.active { background: var(--emerald); color: #ffffff; }
-
-    .today-bar {
-      display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px;
-    }
-    .today-bar::-webkit-scrollbar { display: none; }
-    .sim-chip {
-      border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-sub);
-      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 4px;
-    }
-    .sim-chip.active { background: var(--amber-bg); color: var(--amber-text); border-color: var(--amber-border); }
-
-    /* Summary Telemetry Strip */
-    .kpi-row {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px 12px 6px;
-    }
-    .kpi-box {
-      background: var(--bg-surface); border: 1px solid var(--border); border-radius: 11px; padding: 7px 8px;
-      display: flex; flex-direction: column; gap: 1px;
-    }
-    .kpi-k { font-size: 10px; font-weight: 700; color: var(--text-muted); }
-    .kpi-v { font-size: 16px; font-weight: 800; line-height: 1.15; }
-
-    /* Filter + Mode Bar */
-    .filter-strip {
-      padding: 6px 12px 8px; display: flex; flex-direction: column; gap: 7px;
-    }
-    .row-flex { display: flex; align-items: center; gap: 6px; }
-    .search-wrap {
-      flex: 1; display: flex; align-items: center; gap: 6px;
-      background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; padding: 0 9px; height: 32px;
-    }
-    .search-wrap input {
-      border: 0; background: transparent; color: var(--text-main); font-size: 12px; width: 100%; outline: none;
-    }
-    .sel-compact {
-      height: 32px; background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-main);
-      border-radius: 10px; padding: 0 7px; font-size: 11px; font-weight: 700; outline: none;
+    html.light .ios-header::after {
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.06), transparent);
     }
 
-    /* Mobile Heatmap Matrix Container */
-    .heatmap-scroll {
-      flex: 1;
-      overflow-x: auto;
-      overflow-y: visible;
-      margin: 0 8px 80px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border);
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .nav-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .nav-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.026em;
+      line-height: 1.12;
+      color: var(--label-1);
+    }
+
+    .date-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 0;
+      background: transparent;
+      padding: 2px 0;
+      color: var(--label-2);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0;
+      text-align: left;
+    }
+    .date-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--tint-green);
+      flex-shrink: 0;
+    }
+    .date-dot.sim {
+      background: var(--tint-amber);
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .icon-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid var(--sep);
+      background: var(--bg-fill-secondary);
+      color: var(--label-1);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .icon-circle.active {
+      background: var(--tint-green-bg);
+      color: var(--tint-green);
+      border-color: var(--tint-green-border);
+    }
+
+    /* Animated Spring Segmented Control */
+    .seg-control {
+      position: relative;
+      display: grid;
+      background: var(--bg-fill);
+      border-radius: 11px;
+      padding: 3px;
+      align-items: center;
+    }
+    .seg-control.q4 { grid-template-columns: repeat(4, 1fr); }
+    .seg-control.v2 { grid-template-columns: repeat(2, 1fr); width: 138px; flex-shrink: 0; }
+
+    .seg-thumb {
+      position: absolute;
+      top: 3px;
+      bottom: 3px;
+      left: 0;
+      border-radius: 8.5px;
+      background: var(--thumb-bg);
+      box-shadow: 0 2px 7px rgba(0, 0, 0, 0.22), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+      will-change: transform, width;
+      pointer-events: none;
+    }
+    .seg-btn {
+      position: relative;
+      z-index: 2;
+      border: 0;
+      background: transparent;
+      color: var(--label-2);
+      padding: 6px 4px;
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: -0.006em;
+      border-radius: 8px;
+      text-align: center;
+      white-space: nowrap;
+      transition: color 180ms ease;
+    }
+    .seg-btn.active {
+      color: var(--label-1);
+      font-weight: 700;
+    }
+
+    /* Collapsible Time Machine Drawer inside Header */
+    .sim-drawer {
+      overflow: hidden;
+      max-height: 0;
+      opacity: 0;
+      transition: max-height 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease, margin 200ms ease;
+      margin-top: -6px;
+    }
+    .sim-drawer.open {
+      max-height: 92px;
+      opacity: 1;
+      margin-top: 0;
+    }
+    .sim-card {
+      background: var(--bg-card);
+      border: 1px solid var(--sep);
       border-radius: 14px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
     }
-    table.m-heat {
+    .sim-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--label-2);
+      padding: 0 2px;
+    }
+    .sim-reset-link {
+      border: 0;
+      background: transparent;
+      color: var(--tint-red);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 0;
+    }
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .sim-option {
+      border: 1px solid var(--sep);
+      background: var(--bg-fill-secondary);
+      color: var(--label-2);
+      border-radius: 9px;
+      padding: 6px 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .sim-option.active {
+      background: var(--tint-amber-bg);
+      border-color: var(--tint-amber-border);
+      color: var(--tint-amber-text);
+      font-weight: 700;
+    }
+
+    /* Main Content Flow */
+    .main-scroll {
+      flex: 1;
+      padding: 10px 16px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Status Filter Chips (Unified Telemetry + Legend + Filter) */
+    .status-rail {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin: 0 -16px;
+      padding: 2px 16px;
+    }
+    .status-rail::-webkit-scrollbar { display: none; }
+
+    .st-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--sep);
+      background: var(--bg-card);
+      color: var(--label-2);
+      font-size: 12.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .st-pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+    }
+    .st-pill .cnt {
+      font-size: 11.5px;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+    .st-pill.active-all { background: var(--label-1); color: var(--bg-canvas); border-color: transparent; }
+    .st-pill.active-pending { background: var(--tint-red-bg); color: var(--tint-red); border-color: var(--tint-red-border); }
+    .st-pill.active-flagged { background: var(--tint-amber-bg); color: var(--tint-amber-text); border-color: var(--tint-amber-border); }
+    .st-pill.active-vault { background: var(--tint-cyan-bg); color: var(--tint-cyan); border-color: var(--tint-cyan-border); }
+    .st-pill.active-redeemed { background: var(--tint-green-bg); color: var(--tint-green); border-color: var(--tint-green-border); }
+
+    /* Search + View Control Row */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ios-search {
+      flex: 1;
+      height: 36px;
+      background: var(--bg-fill);
+      border-radius: 11px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .ios-search input {
+      border: 0;
+      background: transparent;
+      color: var(--label-1);
+      font-size: 14px;
+      width: 100%;
+      outline: none;
+    }
+    .ios-search input::placeholder { color: var(--label-3); }
+
+    /* Benefit Scope Horizontal Rail */
+    .benefit-rail {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      margin: -2px -16px 0;
+      padding: 2px 16px;
+    }
+    .benefit-rail::-webkit-scrollbar { display: none; }
+
+    .ben-chip {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid var(--sep);
+      background: transparent;
+      color: var(--label-2);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ben-chip.active {
+      background: var(--bg-card);
+      color: var(--label-1);
+      border-color: var(--sep-strong);
+      box-shadow: var(--shadow-card);
+    }
+    .ben-chip .badge-pend {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: var(--tint-red-bg);
+      color: var(--tint-red);
+    }
+
+    /* Bank Chip Strip + 5/13 Scope Toggle */
+    .sub-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .bank-scroll {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .bank-scroll::-webkit-scrollbar { display: none; }
+    .bank-btn {
+      border: 0;
+      background: var(--bg-fill-secondary);
+      color: var(--label-2);
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .bank-btn.active {
+      background: var(--bg-elevated);
+      color: var(--label-1);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
+    }
+    .scope-btn {
+      border: 1px solid var(--sep);
+      background: var(--bg-card);
+      color: var(--label-2);
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .scope-btn.active {
+      color: var(--tint-cyan);
+      background: var(--tint-cyan-bg);
+      border-color: var(--tint-cyan-border);
+    }
+
+    /* VIEW 1: APPLE CARDS HEATMAP FEED (ZERO TRUNCATION!) */
+    .cards-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .wallet-card {
+      background: var(--bg-card);
+      border: 1px solid var(--sep);
+      border-radius: 18px;
+      padding: 13px 14px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .wallet-card.is-dead {
+      opacity: 0.56;
+    }
+
+    .wc-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .wc-title {
+      font-size: 15.5px;
+      font-weight: 650;
+      letter-spacing: -0.018em;
+      line-height: 1.2;
+      color: var(--label-1);
+    }
+    .wc-sub {
+      font-size: 12px;
+      color: var(--label-2);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .wc-summary-pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+      border: 1px solid transparent;
+      flex-shrink: 0;
+    }
+
+    /* Inside Card: Tactile Heatmap Grid (5 tiles cleanly in 2 rows or 1 scroll, NEVER cramped) */
+    .wc-tiles {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .wc-tiles.scroll-13 {
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 7px;
+      margin: 0 -14px;
+      padding: 0 14px;
+    }
+    .wc-tiles.scroll-13::-webkit-scrollbar { display: none; }
+    .wc-tiles.scroll-13 .ht-tile {
+      min-width: 72px;
+      flex-shrink: 0;
+    }
+
+    .ht-tile {
+      border-radius: 12px;
+      border: 1px solid transparent;
+      padding: 8px 4px 7px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 54px;
+      text-align: center;
+      background: var(--tint-muted-bg);
+    }
+    .ht-ben {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.005em;
+      line-height: 1.05;
+      color: var(--label-1);
+    }
+    .ht-state {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      line-height: 1;
+      opacity: 0.94;
+    }
+
+    /* Single-Benefit Focused List Row (when a specific benefit tab is chosen) */
+    .focus-row {
+      background: var(--bg-card);
+      border: 1px solid var(--sep);
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow-card);
+    }
+    .focus-left { min-width: 0; flex: 1; }
+    .focus-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .focus-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    /* VIEW 2: COMPACT APPLE HEATMAP MATRIX */
+    .matrix-shell {
+      background: var(--bg-card);
+      border: 1px solid var(--sep);
+      border-radius: 18px;
+      overflow-x: auto;
+      box-shadow: var(--shadow-card);
+      position: relative;
+    }
+    .matrix-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--sep);
+      font-size: 12px;
+      color: var(--label-2);
+    }
+    .m-table {
       width: 100%;
       border-collapse: separate;
       border-spacing: 0;
       table-layout: fixed;
     }
-    table.m-heat.expanded { width: max-content; min-width: 100%; table-layout: auto; }
-
-    table.m-heat th {
-      position: sticky; top: 0; z-index: 12;
-      background: var(--bg-elevated);
-      border-bottom: 1px solid var(--border-strong);
-      padding: 7px 2px;
-      font-size: 10px; font-weight: 800; color: var(--text-sub);
-      text-align: center; vertical-align: middle; cursor: pointer; user-select: none;
+    .m-table.wide {
+      width: max-content;
+      min-width: 100%;
+      table-layout: auto;
     }
-    table.m-heat th.sorted { background: var(--emerald-bg); color: var(--emerald-text); }
-    table.m-heat th:first-child {
-      position: sticky; left: 0; z-index: 18;
-      width: 132px; text-align: left; padding: 7px 8px;
-      border-right: 1px solid var(--border);
+    .m-table th {
+      padding: 9px 2px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--label-2);
+      border-bottom: 1px solid var(--sep);
+      text-align: center;
+      background: var(--bg-card);
       cursor: pointer;
     }
-    table.m-heat.expanded th:first-child,
-    table.m-heat.expanded td:first-child { width: 134px; min-width: 134px; max-width: 134px; }
-
-    table.m-heat td {
-      padding: 5px 2px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: middle;
+    .m-table th.is-sort {
+      color: var(--tint-green);
+    }
+    .m-table th:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 8;
+      width: 132px;
+      text-align: left;
+      padding: 9px 12px;
+      background: var(--glass-card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-right: 1px solid var(--sep);
+    }
+    .m-table td {
+      padding: 6px 2px;
+      border-bottom: 1px solid var(--sep);
       text-align: center;
+      vertical-align: middle;
     }
-    table.m-heat td:first-child {
-      position: sticky; left: 0; z-index: 6;
-      background: var(--bg-surface);
-      border-right: 1px solid var(--border);
-      text-align: left; padding: 7px 8px;
+    .m-table tr:last-child td { border-bottom: 0; }
+    .m-table td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 5;
+      background: var(--glass-card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-right: 1px solid var(--sep);
+      text-align: left;
+      padding: 8px 12px;
+      max-width: 132px;
     }
-    table.m-heat tr.is-flagged-row td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
-    table.m-heat tr.is-pending-row td:first-child { box-shadow: inset 3px 0 0 #f43f5e; }
-    table.m-heat tr.is-done-row td:first-child { box-shadow: inset 3px 0 0 #10b981; }
-
-    .card-nm { font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .card-meta { font-size: 9.5px; color: var(--text-muted); margin-top: 2px; display: flex; align-items: center; gap: 4px; }
-
-    /* Compact Heat Tile */
-    .tile {
-      width: 100%; border-radius: 8px; border: 1px solid transparent;
-      padding: 4px 2px; cursor: pointer;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-      transition: transform 0.1s;
+    .m-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .tile:active { transform: scale(0.94); }
-    .tile .t-per { font-size: 9.5px; font-weight: 800; line-height: 1.05; letter-spacing: 0.01em; }
-    .tile .t-st { font-size: 8.5px; font-weight: 700; opacity: 0.9; line-height: 1.05; }
-
-    table.m-heat.expanded td { padding: 6px 4px; }
-    table.m-heat.expanded .tile { min-width: 88px; padding: 6px 7px; flex-direction: row; gap: 4px; }
-    table.m-heat.expanded .tile .t-per { font-size: 10.5px; }
-    table.m-heat.expanded .tile .t-st { font-size: 10px; }
-
-    /* Semantic Tile Colors */
-    .c-pending { background: var(--rose-bg); border-color: var(--rose-border); color: var(--rose-text); }
-    .c-redeemed { background: var(--emerald-bg); border-color: var(--emerald-border); color: var(--emerald-text); }
-    .c-vault { background: var(--cyan-bg); border-color: var(--cyan-border); color: var(--cyan-text); }
-    .c-flag { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-text); }
-    .c-muted { background: var(--muted-bg); border-color: var(--muted-border); color: var(--text-muted); opacity: 0.72; }
-    .c-na { background: transparent; border-color: transparent; color: var(--text-muted); opacity: 0.36; }
-
-    /* Sort Direction Pill */
-    .col-hd { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-    .col-cnt { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 999px; background: var(--rose-bg); color: var(--rose-text); }
-    .col-cnt.zero { background: var(--emerald-bg); color: var(--emerald-text); }
-
-    /* Legend Dock */
-    .legend-bar {
-      padding: 6px 12px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 10px; font-weight: 700;
+    .m-sub {
+      font-size: 10.5px;
+      color: var(--label-3);
+      margin-top: 1px;
     }
-    .leg-item { display: inline-flex; align-items: center; gap: 4px; color: var(--text-sub); }
-    .leg-dot { width: 9px; height: 9px; border-radius: 3px; border: 1px solid transparent; }
 
-    /* iOS Bottom Sheet Inspector */
-    .sheet-backdrop {
-      position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px);
-      display: none; align-items: flex-end; justify-content: center;
+    /* Heatmap Tile inside Matrix (Clean Icon + Period, or full label in Wide mode) */
+    .mx-tile {
+      width: 38px;
+      height: 36px;
+      margin: 0 auto;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      padding: 2px;
     }
-    .sheet-backdrop.open { display: flex; }
+    .m-table.wide .mx-tile {
+      width: auto;
+      min-width: 96px;
+      height: 32px;
+      flex-direction: row;
+      gap: 5px;
+      padding: 0 9px;
+      white-space: nowrap;
+    }
+    .mx-per {
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    /* Semantic State Styles */
+    .st-pending {
+      background: var(--tint-red-bg);
+      border-color: var(--tint-red-border);
+      color: var(--tint-red);
+    }
+    .st-pending .ht-ben { color: var(--tint-red); }
+
+    .st-redeemed {
+      background: var(--tint-green-bg);
+      border-color: var(--tint-green-border);
+      color: var(--tint-green);
+    }
+    .st-redeemed .ht-ben { color: var(--label-1); }
+
+    .st-vault {
+      background: var(--tint-cyan-bg);
+      border-color: var(--tint-cyan-border);
+      color: var(--tint-cyan);
+    }
+    .st-vault .ht-ben { color: var(--tint-cyan); }
+
+    .st-flag {
+      background: var(--tint-amber-bg);
+      border-color: var(--tint-amber-border);
+      color: var(--tint-amber-text);
+    }
+    .st-flag .ht-ben { color: var(--tint-amber-text); }
+
+    .st-muted {
+      background: var(--tint-muted-bg);
+      border-color: var(--tint-muted-border);
+      color: var(--label-2);
+      opacity: 0.78;
+    }
+    .st-muted .ht-ben { color: var(--label-2); }
+
+    .st-na {
+      background: transparent;
+      border-color: var(--sep);
+      border-style: dashed;
+      color: var(--label-3);
+      opacity: 0.48;
+    }
+    .st-na .ht-ben { color: var(--label-3); }
+
+    /* Interactive 1:1 Pointer-Driven Spring Bottom Sheet (§2, §3, §5, §6, §9) */
+    .sheet-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.56);
+      opacity: 0;
+      pointer-events: none;
+      will-change: opacity;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .sheet-scrim.active {
+      pointer-events: auto;
+    }
+
     .sheet-panel {
-      width: 100%; max-width: 430px; max-height: 86dvh; overflow-y: auto;
-      background: var(--bg-surface); border-top: 1px solid var(--border-strong);
-      border-radius: 22px 22px 0 0; padding: 12px 16px 24px;
-      display: flex; flex-direction: column; gap: 12px;
-      box-shadow: 0 -16px 40px rgba(0,0,0,0.45);
-    }
-    .drag-pill { width: 38px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 0 auto 2px; }
-    .card-box { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 12px; padding: 11px; font-size: 12px; }
-    .inp-label { display: block; font-size: 10.5px; font-weight: 700; color: var(--text-sub); margin-bottom: 4px; }
-    .inp-box {
-      width: 100%; border: 1px solid var(--border-strong); background: var(--bg-app); color: var(--text-main);
-      border-radius: 10px; padding: 8px 10px; font-size: 12.5px; outline: none;
-    }
-    .inp-box:focus { border-color: var(--emerald); }
-    .btn-solid {
-      border: 0; background: var(--emerald); color: #ffffff; border-radius: 11px;
-      padding: 10px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    }
-    .btn-outline {
-      border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-main); border-radius: 11px;
-      padding: 9px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      width: 100%;
+      max-width: 430px;
+      max-height: 88dvh;
+      background: var(--bg-card);
+      border-top: 1px solid var(--sep-strong);
+      border-radius: 26px 26px 0 0;
+      box-shadow: var(--shadow-sheet);
+      display: flex;
+      flex-direction: column;
+      transform: translate3d(0, 100%, 0);
+      will-change: transform;
+      overflow: hidden;
     }
 
-    /* Floating Undo Pill */
-    .undo-toast {
-      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 80;
-      width: calc(100% - 24px); max-width: 406px;
-      background: var(--bg-elevated); border: 1px solid var(--emerald-border); border-radius: 12px;
-      padding: 9px 12px; display: none; align-items: center; justify-content: space-between; gap: 8px;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.45); font-size: 12px; font-weight: 700;
+    .sheet-grab-zone {
+      padding: 10px 18px 8px;
+      cursor: grab;
+      touch-action: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border-bottom: 1px solid var(--sep);
+      background: var(--bg-card);
     }
-    .undo-toast.open { display: flex; }
+    .sheet-grab-zone:active { cursor: grabbing; }
+    .grab-pill {
+      width: 38px;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--sep-strong);
+      margin: 0 auto;
+    }
 
+    .sheet-scroll {
+      overflow-y: auto;
+      padding: 14px 18px max(26px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .info-block {
+      background: var(--bg-fill-secondary);
+      border: 1px solid var(--sep);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .ios-input {
+      width: 100%;
+      height: 40px;
+      border: 1px solid var(--sep-strong);
+      background: var(--bg-canvas);
+      color: var(--label-1);
+      border-radius: 11px;
+      padding: 0 12px;
+      font-size: 14px;
+      outline: none;
+    }
+    .ios-input:focus { border-color: var(--tint-cyan); }
+
+    .btn-primary {
+      height: 44px;
+      border: 0;
+      border-radius: 13px;
+      background: var(--tint-green);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-secondary {
+      height: 42px;
+      border: 1px solid var(--sep-strong);
+      border-radius: 13px;
+      background: var(--bg-fill-secondary);
+      color: var(--label-1);
+      font-size: 13.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-destructive {
+      height: 42px;
+      border: 1px solid var(--tint-red-border);
+      border-radius: 13px;
+      background: var(--tint-red-bg);
+      color: var(--tint-red);
+      font-size: 13.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    /* Translucent Floating Undo Toast */
+    .undo-pill {
+      position: fixed;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translate3d(-50%, 84px, 0);
+      opacity: 0;
+      z-index: 80;
+      width: calc(100% - 32px);
+      max-width: 398px;
+      background: var(--glass-card);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid var(--sep-strong);
+      border-radius: 16px;
+      padding: 10px 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      will-change: transform, opacity;
+      transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+    }
+    .undo-pill.open {
+      transform: translate3d(-50%, 0, 0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .svg-18 { width: 18px; height: 18px; flex-shrink: 0; }
     .svg-16 { width: 16px; height: 16px; flex-shrink: 0; }
     .svg-14 { width: 14px; height: 14px; flex-shrink: 0; }
-    .hidden { display: none !important; }
+    .svg-12 { width: 12px; height: 12px; flex-shrink: 0; }
+
+    /* Accessibility Signals (§14 Reduced motion, reduced transparency, high contrast) */
+    @media (prefers-reduced-motion: reduce) {
+      .tap-target, .sim-drawer, .undo-pill {
+        transition: opacity 160ms ease !important;
+        transform: none !important;
+      }
+      .seg-thumb {
+        transition: none !important;
+      }
+      .phone-frame {
+        transform: none !important;
+        border-radius: 0 !important;
+      }
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .ios-header, .m-table th:first-child, .m-table td:first-child, .undo-pill {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: var(--bg-card) !important;
+      }
+    }
+    @media (prefers-contrast: more) {
+      :root { --sep: rgba(255, 255, 255, 0.28); --sep-strong: rgba(255, 255, 255, 0.45); }
+      html.light { --sep: rgba(0, 0, 0, 0.26); --sep-strong: rgba(0, 0, 0, 0.45); }
+    }
   </style>
 </head>
 <body>
-  <div class="phone-frame">
-    <!-- Sticky Header -->
-    <header class="app-header">
-      <div class="header-top">
-        <div class="capsule">
-          <span class="dot-live"></span>
-          <span>Quarterly Tracker</span>
+  <div class="stage-wrap">
+    <div class="phone-frame" id="phone-frame">
+      <!-- Translucent iOS Nav Header -->
+      <header class="ios-header" id="ios-header">
+        <div class="nav-bar">
+          <div class="nav-title-group">
+            <h1 class="nav-title">Quarterly</h1>
+            <button class="date-trigger tap-target" id="btn-sim-toggle" onclick="toggleSimDrawer()" aria-expanded="false">
+              <span class="date-dot" id="date-dot"></span>
+              <span id="lbl-today-sub">Q4 2026 · Dec 18 Live</span>
+              <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
+            </button>
+          </div>
+          <div class="nav-actions">
+            <button class="icon-circle tap-target" id="btn-reveal" onclick="toggleReveal()" aria-label="Reveal card numbers">
+              <svg aria-hidden="true" class="svg-16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+            </button>
+            <button class="icon-circle tap-target" id="btn-theme" onclick="toggleTheme()" aria-label="Switch light or dark appearance">
+              <svg aria-hidden="true" class="svg-16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37a.996.996 0 0 0-1.41 0 .996.996 0 0 0 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0a.996.996 0 0 0 0-1.41l-1.06-1.06zm1.06-10.96a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36a.996.996 0 0 0 0-1.41.996.996 0 0 0-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"/></svg>
+            </button>
+          </div>
         </div>
-        <div class="hdr-actions">
-          <button id="btn-cols" class="mini-btn" onclick="toggleAllColumns()" title="Toggle 5 Core vs 13 All Benefits">
-            <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h4v14H4zm6 0h4v14h-4zm6 0h4v14h-4z"/></svg>
-            <span id="lbl-cols">5 Core</span>
-          </button>
-          <button id="btn-density" class="mini-btn" onclick="toggleExpandedGrid()" title="Toggle Compact Fit vs Label Scroll">
-            <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z"/></svg>
-            <span id="lbl-density">Fit</span>
-          </button>
-          <button id="btn-reveal" class="mini-btn" onclick="toggleReveal()">
-            <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
-          </button>
-          <button class="mini-btn" onclick="toggleTheme()" aria-label="Toggle theme">
-            <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1z"/></svg>
-          </button>
+
+        <!-- Spring Animated Quarter Segmented Control -->
+        <div class="seg-control q4" id="seg-quarter" role="tablist" aria-label="Quarter 2026">
+          <div class="seg-thumb" id="thumb-quarter"></div>
+          <button class="seg-btn tap-target" data-q="Q1" onclick="setQuarter('Q1')">Q1 · Jan–Mar</button>
+          <button class="seg-btn tap-target" data-q="Q2" onclick="setQuarter('Q2')">Q2 · Apr–Jun</button>
+          <button class="seg-btn tap-target" data-q="Q3" onclick="setQuarter('Q3')">Q3 · Jul–Sep</button>
+          <button class="seg-btn tap-target" data-q="Q4" onclick="setQuarter('Q4')">Q4 · Oct–Dec</button>
         </div>
-      </div>
 
-      <!-- Quarter Selector -->
-      <div class="period-strip">
-        <div class="q-pills" role="tablist" aria-label="Select Quarter 2026">
-          <button class="q-pill" data-q="Q1" onclick="setQuarter('Q1')">Q1 · J-M</button>
-          <button class="q-pill" data-q="Q2" onclick="setQuarter('Q2')">Q2 · A-J</button>
-          <button class="q-pill" data-q="Q3" onclick="setQuarter('Q3')">Q3 · J-S</button>
-          <button class="q-pill active" data-q="Q4" onclick="setQuarter('Q4')">Q4 · O-D</button>
+        <!-- Collapsible Simulated Today Picker (Fits cleanly inside 390px!) -->
+        <div class="sim-drawer" id="sim-drawer">
+          <div class="sim-card">
+            <div class="sim-top">
+              <span>Simulate Current Date (Period Logic)</span>
+              <button class="sim-reset-link tap-target" onclick="resetDemo()">Reset Demo</button>
+            </div>
+            <div class="sim-grid">
+              <button class="sim-option tap-target" data-today="2026-02-15" onclick="setSimToday('2026-02-15')">Feb 15 · Q1/H1</button>
+              <button class="sim-option tap-target" data-today="2026-05-15" onclick="setSimToday('2026-05-15')">May 15 · Q2/H1</button>
+              <button class="sim-option tap-target" data-today="2026-12-18" onclick="setSimToday('2026-12-18')">Dec 18 · Live</button>
+            </div>
+          </div>
         </div>
-        <button class="mini-btn" onclick="resetDemo()" title="Reset demo changes">Reset</button>
-      </div>
+      </header>
 
-      <!-- Simulated Current Date Bar (to preview open Q2/H1 Pending vs Q1/H1 Redeemed) -->
-      <div class="today-bar" aria-label="Simulate today's date">
-        <span style="font-size:10px; font-weight:800; color:var(--text-muted); white-space:nowrap;">TODAY:</span>
-        <button class="sim-chip" data-today="2026-02-15" onclick="setSimToday('2026-02-15')">Feb 15 (Q1/H1 Open)</button>
-        <button class="sim-chip" data-today="2026-05-15" onclick="setSimToday('2026-05-15')">May 15 (Q2/H1 Open)</button>
-        <button class="sim-chip active" data-today="2026-12-18" onclick="setSimToday('2026-12-18')">Dec 18 (Q4/H2 Live)</button>
-      </div>
-    </header>
+      <!-- Scrollable Workspace -->
+      <main class="main-scroll">
+        <!-- Unified Telemetry + Color Key + Interactive Filter Pills -->
+        <div class="status-rail" id="status-rail"></div>
 
-    <!-- KPI Telemetry Strip -->
-    <section class="kpi-row" id="kpi-row"></section>
+        <!-- Search + View Switcher (Cards vs Matrix) -->
+        <div class="controls-row">
+          <div class="ios-search">
+            <svg aria-hidden="true" class="svg-14" style="color:var(--label-3);" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+            <input id="search-inp" type="search" placeholder="Card, last 4, bank, note..." oninput="setSearch(this.value)">
+          </div>
+          <div class="seg-control v2" id="seg-view" role="tablist" aria-label="Layout mode">
+            <div class="seg-thumb" id="thumb-view"></div>
+            <button class="seg-btn tap-target" data-view="cards" onclick="setViewMode('cards')">Cards</button>
+            <button class="seg-btn tap-target" data-view="matrix" onclick="setViewMode('matrix')">Matrix</button>
+          </div>
+        </div>
 
-    <!-- Legend -->
-    <div class="legend-bar">
-      <span class="leg-item"><span class="leg-dot c-pending"></span>Open Pending</span>
-      <span class="leg-item"><span class="leg-dot c-redeemed"></span>Period Redeemed</span>
-      <span class="leg-item"><span class="leg-dot c-flag"></span>Audit Flag</span>
-      <span class="leg-item"><span class="leg-dot c-vault"></span>In Vault</span>
-      <span class="leg-item"><span class="leg-dot c-muted"></span>Closed / Missed</span>
+        <!-- Benefit Focus Rail -->
+        <div class="benefit-rail" id="benefit-rail"></div>
+
+        <!-- Bank Filter + 5 Core / 13 All Scope -->
+        <div class="sub-bar">
+          <div class="bank-scroll" id="bank-rail"></div>
+          <button class="scope-btn tap-target" id="btn-scope" onclick="toggleAllColumns()">5 Core</button>
+        </div>
+
+        <!-- Main Cards or Matrix Feed -->
+        <div id="content-area"></div>
+      </main>
     </div>
+  </div>
 
-    <!-- Search + Filters -->
-    <section class="filter-strip">
-      <div class="row-flex">
-        <div class="search-wrap">
-          <svg aria-hidden="true" class="svg-14" style="color:var(--text-muted);" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-          <input id="search-inp" type="search" placeholder="Card, last 4, bank, comment..." oninput="setSearch(this.value)">
-        </div>
-        <select class="sel-compact" id="bank-sel" onchange="setBankFilter(this.value)">
-          <option value="all">All</option>
-          <option value="PNB">PNB</option>
-          <option value="BoB">BoB</option>
-          <option value="Canara">Canara</option>
-          <option value="Union">Union</option>
-          <option value="Jana">Jana</option>
-        </select>
-        <select class="sel-compact" id="status-sel" onchange="setStatusFilter(this.value)">
-          <option value="all">All Status</option>
-          <option value="pending">Pending Only</option>
-          <option value="flagged">Audit Flags</option>
-        </select>
+  <!-- 1:1 Pointer-Captured Spring Bottom Sheet -->
+  <div class="sheet-scrim" id="sheet-scrim">
+    <div class="sheet-panel" id="sheet-panel" role="dialog" aria-modal="true" aria-label="Benefit Details">
+      <div class="sheet-grab-zone" id="sheet-grab">
+        <div class="grab-pill"></div>
+        <div id="sheet-header-content"></div>
       </div>
-    </section>
-
-    <!-- Mobile Heatmap Matrix -->
-    <section class="heatmap-scroll" id="heatmap-wrap"></section>
+      <div class="sheet-scroll" id="sheet-body"></div>
+    </div>
   </div>
 
-  <!-- iOS Bottom Sheet Cell Inspector -->
-  <div class="sheet-backdrop" id="sheet-bg" onclick="if(event.target===this) closeSheet()">
-    <div class="sheet-panel" id="sheet-body"></div>
-  </div>
-
-  <!-- Undo Toast -->
-  <div class="undo-toast" id="undo-toast">
-    <span id="undo-msg" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Updated</span>
-    <button class="mini-btn active" onclick="undoLast()">
-      <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg>
-      <span>Undo</span>
-    </button>
+  <!-- Translucent Floating Undo Bar -->
+  <div class="undo-pill" id="undo-pill">
+    <span id="undo-msg" style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Updated</span>
+    <button class="bank-btn active tap-target" style="color:var(--tint-green);" onclick="undoLast()">Undo</button>
   </div>
 
   <script>
-    // Cadence Definitions per Benefit (matching MATRIX_RULES + PNB Select 652512 BIN support)
+    // =========================================================================
+    // 1. APPLE FLUID PHYSICS ENGINE (Real Spring Solver + Momentum Projection)
+    // =========================================================================
+    const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function project(initialVelocityPxPerSec, decelerationRate = 0.995) {
+      return (initialVelocityPxPerSec / 1000) * decelerationRate / (1 - decelerationRate);
+    }
+
+    function rubberband(overshoot, dimension, constant = 0.55) {
+      const sign = overshoot < 0 ? -1 : 1;
+      const abs = Math.abs(overshoot);
+      return sign * (abs * dimension * constant) / (dimension + constant * abs);
+    }
+
+    class SpringAnimator {
+      constructor(initialValue = 0, onUpdate = () => {}) {
+        this.value = initialValue;
+        this.velocity = 0;
+        this.target = initialValue;
+        this.dampingRatio = 1.0;
+        this.response = 0.34;
+        this.onUpdate = onUpdate;
+        this.onRest = null;
+        this.raf = null;
+        this.lastTs = 0;
+      }
+
+      stop() {
+        if (this.raf) {
+          cancelAnimationFrame(this.raf);
+          this.raf = null;
+        }
+      }
+
+      snap(val) {
+        this.stop();
+        this.value = val;
+        this.target = val;
+        this.velocity = 0;
+        this.onUpdate(val);
+      }
+
+      animateTo(target, opts = {}) {
+        this.target = target;
+        if (typeof opts.dampingRatio === 'number') this.dampingRatio = opts.dampingRatio;
+        if (typeof opts.response === 'number') this.response = opts.response;
+        if (typeof opts.velocity === 'number') this.velocity = opts.velocity;
+        this.onRest = opts.onRest || null;
+
+        if (prefersReducedMotion() || document.hidden) {
+          this.snap(target);
+          if (this.onRest) this.onRest();
+          return;
+        }
+
+        if (!this.raf) {
+          this.lastTs = performance.now();
+          const tick = (now) => {
+            const dt = Math.min(0.032, Math.max(0.001, (now - this.lastTs) / 1000));
+            this.lastTs = now;
+
+            // Apple damping/response -> stiffness & damping ODE
+            const omega = (2 * Math.PI) / Math.max(0.12, this.response);
+            const zeta = Math.max(0.2, this.dampingRatio);
+            const disp = this.value - this.target;
+            const accel = -omega * omega * disp - 2 * zeta * omega * this.velocity;
+
+            // Symplectic Euler integration
+            this.velocity += accel * dt;
+            this.value += this.velocity * dt;
+            this.onUpdate(this.value);
+
+            if (Math.abs(this.value - this.target) < 0.25 && Math.abs(this.velocity) < 2.5) {
+              this.value = this.target;
+              this.velocity = 0;
+              this.raf = null;
+              this.onUpdate(this.value);
+              const done = this.onRest;
+              this.onRest = null;
+              if (done) done();
+              return;
+            }
+            this.raf = requestAnimationFrame(tick);
+          };
+          this.raf = requestAnimationFrame(tick);
+        }
+      }
+    }
+
+    // Dual-value Spring Helper for Segmented Control Thumbs (interruptible left + width)
+    class SegThumbController {
+      constructor(containerId, thumbId) {
+        this.containerId = containerId;
+        this.thumbId = thumbId;
+        this.xSpring = new SpringAnimator(0, () => this.applyTransform());
+        this.wSpring = new SpringAnimator(0, () => this.applyTransform());
+        this.initialized = false;
+      }
+
+      applyTransform() {
+        const thumb = document.getElementById(this.thumbId);
+        if (!thumb) return;
+        thumb.style.transform = `translate3d(${this.xSpring.value.toFixed(2)}px, 0, 0)`;
+        thumb.style.width = `${Math.max(10, this.wSpring.value).toFixed(2)}px`;
+      }
+
+      syncToActive(immediate = false) {
+        const wrap = document.getElementById(this.containerId);
+        if (!wrap) return;
+        const activeBtn = wrap.querySelector('.seg-btn.active');
+        if (!activeBtn) return;
+        const targetX = activeBtn.offsetLeft;
+        const targetW = activeBtn.offsetWidth;
+        if (!this.initialized || immediate || prefersReducedMotion()) {
+          this.initialized = true;
+          this.xSpring.snap(targetX);
+          this.wSpring.snap(targetW);
+        } else {
+          this.xSpring.animateTo(targetX, { dampingRatio: 1.0, response: 0.30 });
+          this.wSpring.animateTo(targetW, { dampingRatio: 1.0, response: 0.30 });
+        }
+      }
+    }
+
+    const qThumb = new SegThumbController('seg-quarter', 'thumb-quarter');
+    const vThumb = new SegThumbController('seg-view', 'thumb-view');
+
+    // Global instant pointer-down highlight (§1 Kill latency)
+    document.addEventListener('pointerdown', (e) => {
+      const target = e.target.closest('.tap-target');
+      if (target) target.classList.add('is-pressed');
+    }, { passive: true });
+    const clearPressed = () => document.querySelectorAll('.tap-target.is-pressed').forEach(el => el.classList.remove('is-pressed'));
+    document.addEventListener('pointerup', clearPressed, { passive: true });
+    document.addEventListener('pointercancel', clearPressed, { passive: true });
+
+    // Scroll edge gradient trigger
+    window.addEventListener('scroll', () => {
+      const hdr = document.getElementById('ios-header');
+      if (hdr) hdr.classList.toggle('scrolled', window.scrollY > 6);
+    }, { passive: true });
+
+    function tickHaptic() {
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (_) {}
+    }
+
+    // =========================================================================
+    // 2. DOMAIN MODEL: CADENCES, BIN TIERS & SEED CARDS
+    // =========================================================================
     const ALL_BENEFITS = [
-      { id: 'Cult_Elite_1M',    short: 'CultE',  name: 'Cult.fit Elite 1M',       core: true },
-      { id: 'Cult_Live_90D',    short: 'CultL',  name: 'Cult.fit Live 90D',       core: true },
-      { id: 'Health_Thyrocare', short: 'Thyro',  name: 'Thyrocare Health',        core: true },
-      { id: 'Spa_Lakme',        short: 'Spa',    name: 'Lakme / Four Fountains',  core: true },
-      { id: 'Uber',             short: 'Uber',   name: 'Uber Rs.100',             core: true },
-      { id: 'Amazon_Prime',     short: 'Prime',  name: 'Amazon Prime',            core: false },
-      { id: 'Myntra',           short: 'Myntra', name: 'Myntra Rs.500',           core: false },
-      { id: 'Decathlon',        short: 'Decath', name: 'Decathlon Rs.500',        core: false },
-      { id: 'Reliance_Digital', short: 'RelDig', name: 'Reliance Digital Rs.500', core: false },
-      { id: 'BigBasket',        short: 'BigBsk', name: 'BigBasket Rs.250',        core: false },
-      { id: 'Apollo_Pharmacy',  short: 'Apollo', name: 'Apollo Pharmacy Rs.250',  core: false },
-      { id: 'Kalyan_Jewellers', short: 'Kalyan', name: 'Kalyan Jewellers Rs.2k',  core: false },
-      { id: 'TaxSpanner',       short: 'TaxSpn', name: 'TaxSpanner Rs.2,950',     core: false }
+      { id: 'Cult_Elite_1M',    short: 'Cult Elite', badge: 'CultE', name: 'Cult.fit Elite 1M',       core: true },
+      { id: 'Cult_Live_90D',    short: 'Cult Live',  badge: 'CultL', name: 'Cult.fit Live 90D',       core: true },
+      { id: 'Health_Thyrocare', short: 'Thyrocare',  badge: 'Thyro', name: 'Thyrocare Health',        core: true },
+      { id: 'Spa_Lakme',        short: 'Lakme Spa',  badge: 'Spa',   name: 'Lakme / Four Fountains',  core: true },
+      { id: 'Uber',             short: 'Uber',       badge: 'Uber',  name: 'Uber Rs.100',             core: true },
+      { id: 'Amazon_Prime',     short: 'Prime',      badge: 'Prime', name: 'Amazon Prime',            core: false },
+      { id: 'Myntra',           short: 'Myntra',     badge: 'Mynt',  name: 'Myntra Rs.500',           core: false },
+      { id: 'Decathlon',        short: 'Decathlon',  badge: 'Deca',  name: 'Decathlon Rs.500',        core: false },
+      { id: 'Reliance_Digital', short: 'Reliance',   badge: 'RelD',  name: 'Reliance Digital Rs.500', core: false },
+      { id: 'BigBasket',        short: 'BigBasket',  badge: 'BigB',  name: 'BigBasket Rs.250',        core: false },
+      { id: 'Apollo_Pharmacy',  short: 'Apollo',     badge: 'Apol',  name: 'Apollo Pharmacy Rs.250',  core: false },
+      { id: 'Kalyan_Jewellers', short: 'Kalyan',     badge: 'Kaly',  name: 'Kalyan Jewellers Rs.2k',  core: false },
+      { id: 'TaxSpanner',       short: 'TaxSpanner', badge: 'Tax',   name: 'TaxSpanner Rs.2,950',     core: false }
     ];
 
     function resolveTier(card) {
       const bin = String(card.cardNumber || '').slice(0, 6);
-      if (card.cardType === 'CC') {
-        return card.bank === 'Canara' ? 'canara_cc' : 'pnb_cc';
-      }
+      if (card.cardType === 'CC') return card.bank === 'Canara' ? 'canara_cc' : 'pnb_cc';
       if (card.bank === 'PNB') {
         if (bin === '652512' || /select/i.test(card.name)) return 'pnb_select_dc';
         return 'pnb_imp';
@@ -442,8 +1274,20 @@
       return 'canara_dc';
     }
 
+    function tierLabel(tier) {
+      return {
+        pnb_select_dc: 'Select DC',
+        pnb_imp: 'Imperial DC',
+        pnb_cc: 'Select CC',
+        canara_cc: 'Canara CC',
+        canara_dc: 'Select DC',
+        union: 'Emperio/Sel DC',
+        jana: 'Select DC',
+        bob: 'Select DC'
+      }[tier] || 'RuPay Select';
+    }
+
     function getCadence(tier, benefitId) {
-      // Returns 'Q' (Quarterly), 'H' (Half-Yearly), 'Y' (Yearly/Annual), or null (Not Applicable)
       const standardQ = ['Cult_Live_90D', 'Cult_Elite_1M', 'Spa_Lakme', 'Health_Thyrocare', 'Uber'];
       if (tier === 'pnb_imp') {
         if (['Cult_Live_90D', 'Myntra', 'Decathlon', 'Reliance_Digital', 'BigBasket', 'Apollo_Pharmacy'].includes(benefitId)) return 'Q';
@@ -460,17 +1304,15 @@
         if (['Spa_Lakme', 'Health_Thyrocare'].includes(benefitId)) return 'Y';
         return null;
       }
-      // pnb_select_dc, union, jana, bob, canara_dc
       if (standardQ.includes(benefitId)) return 'Q';
       if (benefitId === 'Amazon_Prime') return 'Y';
       return null;
     }
 
-    // Seed Events: live Q4 snapshot + realistic Q1/H1/H2 demonstration records so Q1/Q2/H1/H2 transitions work live
     const SEED_CARDS = [
       { id: 'cc-pnb-0074', bank: 'PNB', cardType: 'CC', name: 'PnB RuPay Select', cardNumber: '6528590001670074', expiry: '10/31', cvv: '324', comment: 'cult pending', status: 'ACTIVE', flag: 'Mismatch: note says cult pending vs 02/11 Income',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 | g/Rosalia Longjam | Rs.1,200 (Note says cult pending)', flag: true },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 · g/Rosalia Longjam · Rs.1,200 (Note says cult pending)', flag: true },
           { benefit: 'Cult_Live_90D', date: '2026-11-02', kind: 'redeemed', detail: 'Sheet: Redeemed', flag: true },
           { benefit: 'Health_Thyrocare', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-09-12', kind: 'redeemed', detail: 'Sheet: Redeemed' },
@@ -479,7 +1321,7 @@
         ] },
       { id: 'cc-pnb-0165', bank: 'PNB', cardType: 'CC', name: 'Sanjay Add On', cardNumber: '6528590001670165', expiry: '10/31', cvv: '300', comment: 'cult pending', status: 'ACTIVE', flag: 'Mismatch: note says cult pending vs 02/11 Income',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 | g/Ravi Dattani | Rs.1,000', flag: true },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 · g/Ravi Dattani · Rs.1,000', flag: true },
           { benefit: 'Cult_Live_90D', date: '2026-11-02', kind: 'redeemed', detail: 'Sheet: Redeemed', flag: true },
           { benefit: 'Health_Thyrocare', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
@@ -487,7 +1329,7 @@
         ] },
       { id: 'cc-pnb-0173', bank: 'PNB', cardType: 'CC', name: 'Aruna Add On', cardNumber: '6528590001670173', expiry: '10/31', cvv: '639', comment: 'cult pending', status: 'ACTIVE', flag: 'Mismatch: note says cult pending vs 02/11 Income',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 | g/Vivek Moar | Rs.1,200', flag: true },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 · g/Vivek Moar · Rs.1,200', flag: true },
           { benefit: 'Cult_Live_90D', date: '2026-11-02', kind: 'redeemed', detail: 'Sheet: Redeemed', flag: true },
           { benefit: 'Health_Thyrocare', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
@@ -499,9 +1341,8 @@
           { benefit: 'Spa_Lakme', date: '2026-08-05', kind: 'redeemed', detail: 'Sheet: Redeemed (2026 Annual)' }
         ] },
 
-      // PNB Imperial #1-#10 & Select #1-#5 (Imperial Q1 Spa claimed -> shows H1 Redeemed across Q1/Q2, H2 Pending in Q3/Q4 until claimed)
       { id: 'dc-pnb-4838', bank: 'PNB', cardType: 'DC', name: 'Imperial #1 (6650)', cardNumber: '6524971000894838', expiry: '11/33', cvv: '152', comment: '', status: 'ACTIVE',
-        events: [{ benefit: 'Spa_Lakme', date: '2026-02-20', kind: 'redeemed', detail: 'Q1 Spa claimed (covers H1)' }, { benefit: 'Spa_Lakme', date: '2026-10-20', kind: 'redeemed', detail: 'Q4 Spa claimed (covers H2)' }] },
+        events: [{ benefit: 'Spa_Lakme', date: '2026-02-20', kind: 'redeemed', detail: 'Q1 Spa claimed (satisfies H1)' }, { benefit: 'Spa_Lakme', date: '2026-10-20', kind: 'redeemed', detail: 'Q4 Spa claimed (satisfies H2)' }] },
       { id: 'dc-pnb-3948', bank: 'PNB', cardType: 'DC', name: 'Imperial #2 (6650)', cardNumber: '6524971000883948', expiry: '10/33', cvv: '318', comment: '', status: 'ACTIVE',
         events: [{ benefit: 'Spa_Lakme', date: '2026-03-04', kind: 'redeemed', detail: 'Q1 Spa claimed (H1 Redeemed)' }] },
       { id: 'dc-pnb-5145', bank: 'PNB', cardType: 'DC', name: 'Select #1 (6650)', cardNumber: '6525128001065145', expiry: '11/33', cvv: '565', comment: '', status: 'ACTIVE',
@@ -522,7 +1363,7 @@
         events: [{ benefit: 'Spa_Lakme', date: '2026-10-25', kind: 'redeemed', detail: 'H2 done' }] },
       { id: 'dc-pnb-7752', bank: 'PNB', cardType: 'DC', name: 'Select #2 (6937)', cardNumber: '6525128001067752', expiry: '11/33', cvv: '681', comment: 'cult done', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-25', kind: 'redeemed', detail: 'Staging RUPS-52909095 + Income 25/11 g/Ishan Arya Rs.1,200' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-25', kind: 'redeemed', detail: 'Staging RUPS-52909095 · Income 25/11 g/Ishan Arya Rs.1,200' },
           { benefit: 'Cult_Live_90D', date: '2026-11-25', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Spa_Lakme', date: '2026-11-10', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Uber', date: '2026-11-10', kind: 'redeemed', detail: 'Q4 done' }
@@ -533,7 +1374,7 @@
         events: [{ benefit: 'Spa_Lakme', date: '2026-10-25', kind: 'redeemed', detail: 'H2 done' }] },
       { id: 'dc-pnb-7745', bank: 'PNB', cardType: 'DC', name: 'Select #4 (6919)', cardNumber: '6525128001067745', expiry: '11/33', cvv: '686', comment: 'cult done', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-27', kind: 'redeemed', detail: 'Income 27/11 | g/Nikhil Bansal | Rs.1,200 (khawahisharora1997)' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-27', kind: 'redeemed', detail: 'Income 27/11 · g/Nikhil Bansal · Rs.1,200' },
           { benefit: 'Cult_Live_90D', date: '2026-11-27', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Spa_Lakme', date: '2026-11-10', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Uber', date: '2026-11-10', kind: 'redeemed', detail: 'Q4 done' }
@@ -541,10 +1382,9 @@
       { id: 'dc-pnb-sel5', bank: 'PNB', cardType: 'DC', name: 'Select #5 (6919)', cardNumber: '', expiry: '', cvv: '', comment: 'Missing card #', status: 'ACTIVE', flag: 'Missing 16-digit card number',
         events: [{ benefit: 'Spa_Lakme', date: '2026-10-12', kind: 'redeemed', detail: 'Q4 done' }, { benefit: 'Uber', date: '2026-10-12', kind: 'redeemed', detail: 'Q4 done' }] },
 
-      // Jana
-      { id: 'dc-jana-7267', bank: 'Jana', cardType: 'DC', name: 'Jana SFB DC', cardNumber: '6525200005647267', expiry: '09/32', cvv: '122', comment: 'Prashant Singh / lakshaysharma2067', status: 'ACTIVE',
+      { id: 'dc-jana-7267', bank: 'Jana', cardType: 'DC', name: 'Jana SFB DC', cardNumber: '6525200005647267', expiry: '09/32', cvv: '122', comment: 'Prashant Singh', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-16', kind: 'redeemed', detail: 'Income 16/11 | g/Prashant Singh | Rs.1,200' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-16', kind: 'redeemed', detail: 'Income 16/11 · g/Prashant Singh · Rs.1,200' },
           { benefit: 'Cult_Live_90D', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Health_Thyrocare', date: '2026-11-10', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-11-10', kind: 'redeemed', detail: 'Sheet: Redeemed' },
@@ -552,10 +1392,9 @@
           { benefit: 'Amazon_Prime', date: '2026-03-14', kind: 'redeemed', detail: '2026 Annual Claimed' }
         ] },
 
-      // BoB
       { id: 'dc-bob-5465', bank: 'BoB', cardType: 'DC', name: 'BoB Vibhav DC', cardNumber: '6525050500835465', expiry: '09/30', cvv: '576', comment: 'cult done', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-27', kind: 'redeemed', detail: 'Income 27/11 | g/kaurpraz | Rs.900' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-27', kind: 'redeemed', detail: 'Income 27/11 · g/kaurpraz · Rs.900' },
           { benefit: 'Cult_Live_90D', date: '2026-11-27', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Health_Thyrocare', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
@@ -564,42 +1403,41 @@
         ] },
       { id: 'dc-bob-8674', bank: 'BoB', cardType: 'DC', name: 'BoB Sanjay DC', cardNumber: '6525050500848674', expiry: '10/30', cvv: '745', comment: 'cult done', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-22', kind: 'redeemed', detail: 'Redeemed RUPS-713AEA76 + Income g/Ravi Prakash Rs.1,200' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-22', kind: 'redeemed', detail: 'Redeemed RUPS-713AEA76 · Income g/Ravi Prakash Rs.1,200' },
           { benefit: 'Cult_Live_90D', date: '2026-11-22', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Health_Thyrocare', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Uber', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Amazon_Prime', date: '2026-02-04', kind: 'redeemed', detail: '2026 Annual Claimed' }
         ] },
-      { id: 'dc-bob-8064', bank: 'BoB', cardType: 'DC', name: 'BoB Aruna DC', cardNumber: '6525050500828064', expiry: '09/30', cvv: '780', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows (check Oct untagged)',
+      { id: 'dc-bob-8064', bank: 'BoB', cardType: 'DC', name: 'BoB Aruna DC', cardNumber: '6525050500828064', expiry: '09/30', cvv: '780', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed | 0 tagged rows (Audit)', flag: true },
+          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed · 0 tagged rows (Audit)', flag: true },
           { benefit: 'Cult_Live_90D', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Health_Thyrocare', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Uber', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' }
         ] },
-      { id: 'dc-bob-8080', bank: 'BoB', cardType: 'DC', name: 'BoB Smiti DC', cardNumber: '6525050500828080', expiry: '09/30', cvv: '530', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows (check Oct untagged)',
+      { id: 'dc-bob-8080', bank: 'BoB', cardType: 'DC', name: 'BoB Smiti DC', cardNumber: '6525050500828080', expiry: '09/30', cvv: '530', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed | 0 tagged rows (Audit)', flag: true },
+          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed · 0 tagged rows (Audit)', flag: true },
           { benefit: 'Cult_Live_90D', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Health_Thyrocare', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Uber', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' }
         ] },
-      { id: 'dc-bob-8072', bank: 'BoB', cardType: 'DC', name: 'BoB Shakuntala DC', cardNumber: '6525050500828072', expiry: '09/30', cvv: '342', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows (check Oct untagged)',
+      { id: 'dc-bob-8072', bank: 'BoB', cardType: 'DC', name: 'BoB Shakuntala DC', cardNumber: '6525050500828072', expiry: '09/30', cvv: '342', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed | 0 tagged rows (Audit)', flag: true },
+          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed · 0 tagged rows (Audit)', flag: true },
           { benefit: 'Cult_Live_90D', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Health_Thyrocare', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Uber', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' }
         ] },
 
-      // Canara DCs
       { id: 'dc-canara-6577', bank: 'Canara', cardType: 'DC', name: 'Canara (31st Oct)', cardNumber: '6525500603116577', expiry: '10/33', cvv: '613', comment: 'ayuesh goel', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-05', kind: 'redeemed', detail: 'Income 05/11 | g/Ayuesh Goel | Rs.1,200' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-05', kind: 'redeemed', detail: 'Income 05/11 · g/Ayuesh Goel · Rs.1,200' },
           { benefit: 'Cult_Live_90D', date: '2026-11-05', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Health_Thyrocare', date: '2026-11-05', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Spa_Lakme', date: '2026-11-05', kind: 'redeemed', detail: 'Q4 done' },
@@ -607,13 +1445,13 @@
         ] },
       { id: 'dc-canara-7180', bank: 'Canara', cardType: 'DC', name: 'Canara Crest [Block]', cardNumber: '6525500601367180', expiry: '11/30', cvv: '912', comment: 'block this / kartikeya', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-04', kind: 'redeemed', detail: 'Income 04/11 | g/Kartikeya Pandey | Rs.1,000' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-04', kind: 'redeemed', detail: 'Income 04/11 · g/Kartikeya Pandey · Rs.1,000' },
           { benefit: 'Cult_Live_90D', date: '2026-11-04', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Health_Thyrocare', date: '2026-11-04', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-11-04', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Uber', date: '2026-11-04', kind: 'redeemed', detail: 'Sheet: Redeemed' }
         ] },
-      { id: 'dc-canara-4407', bank: 'Canara', cardType: 'DC', name: 'Canara Crest (13 Nov)', cardNumber: '6525500602704407', expiry: '03/31', cvv: '540', comment: 'cultbuyer1 / ayaan', status: 'ACTIVE', flag: 'Untagged Income candidate: 15/11 Abhijeet Kulkarni (ayaanshekhawat)',
+      { id: 'dc-canara-4407', bank: 'Canara', cardType: 'DC', name: 'Canara Crest (13 Nov)', cardNumber: '6525500602704407', expiry: '03/31', cvv: '540', comment: 'cultbuyer1 / ayaan', status: 'ACTIVE', flag: 'Untagged Income candidate: 15/11 Abhijeet Kulkarni',
         events: [
           { benefit: 'Cult_Elite_1M', date: '2026-11-13', kind: 'redeemed', detail: 'Match candidate: 15/11 Abhijeet Kulkarni (ayaanshekhawat)', flag: true },
           { benefit: 'Cult_Live_90D', date: '2026-11-13', kind: 'redeemed', detail: 'Sheet: Redeemed' },
@@ -623,7 +1461,7 @@
         ] },
       { id: 'dc-canara-7078', bank: 'Canara', cardType: 'DC', name: 'Canara Crest (16 Oct)', cardNumber: '6525500602147078', expiry: '10/33', cvv: '974', comment: 'g/brijesh / jaymalhortra', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-16', kind: 'redeemed', detail: 'Income 16/11 | g/Brijesh | Rs.1,200 (jaymalhotra2067)' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-16', kind: 'redeemed', detail: 'Income 16/11 · g/Brijesh · Rs.1,200' },
           { benefit: 'Cult_Live_90D', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Health_Thyrocare', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' },
           { benefit: 'Spa_Lakme', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' },
@@ -631,25 +1469,24 @@
         ] },
       { id: 'dc-canara-6523', bank: 'Canara', cardType: 'DC', name: 'Canara RS (New)', cardNumber: '6525500603166523', expiry: '12/33', cvv: '869', comment: 'cult done', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-12-14', kind: 'vault', detail: 'Active Vault CLTE1MCMGGFN26F6DZ2R + Income g/mudreka Rs.1,000' },
+          { benefit: 'Cult_Elite_1M', date: '2026-12-14', kind: 'vault', detail: 'Active Vault CLTE1MCMGGFN26F6DZ2R · Income g/mudreka Rs.1,000' },
           { benefit: 'Cult_Live_90D', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Health_Thyrocare', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Spa_Lakme', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Uber', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' }
         ] },
 
-      // Union DCs
       { id: 'dc-union-1546', bank: 'Union', cardType: 'DC', name: 'Union Emperio (>dead)', cardNumber: '6524110100091546', expiry: '11/33', cvv: '000', comment: 'not working', status: 'BLOCKED', events: [] },
       { id: 'dc-union-1496', bank: 'Union', cardType: 'DC', name: 'Union Sanjay', cardNumber: '6524110100091496', expiry: '11/33', cvv: '633', comment: 'cult done', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-11-30', kind: 'redeemed', detail: 'Staging RUPS-D39E7936 + Income 30/11 g/lakshaykalra Rs.1,200' },
+          { benefit: 'Cult_Elite_1M', date: '2026-11-30', kind: 'redeemed', detail: 'Staging RUPS-D39E7936 · Income 30/11 g/lakshaykalra Rs.1,200' },
           { benefit: 'Cult_Live_90D', date: '2026-11-30', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Spa_Lakme', date: '2026-11-15', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Uber', date: '2026-11-15', kind: 'redeemed', detail: 'Q4 done' }
         ] },
       { id: 'dc-union-1512', bank: 'Union', cardType: 'DC', name: 'Union Aruna', cardNumber: '6524110100091512', expiry: '11/33', cvv: '212', comment: 'cult done', status: 'ACTIVE', flag: 'Comment says cult done; 0 tagged rows in Vault/Income',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Comment says cult done; 0 tagged rows (Audit)', flag: true },
+          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Comment says cult done · 0 tagged rows (Audit)', flag: true },
           { benefit: 'Cult_Live_90D', date: '2026-10-15', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Health_Thyrocare', date: '2026-10-15', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Spa_Lakme', date: '2026-10-15', kind: 'redeemed', detail: 'Q4 done' },
@@ -657,7 +1494,7 @@
         ] },
       { id: 'dc-union-1934', bank: 'Union', cardType: 'DC', name: 'Union Shakuntala', cardNumber: '6524110100091934', expiry: '12/33', cvv: '331', comment: 'cult done', status: 'ACTIVE',
         events: [
-          { benefit: 'Cult_Elite_1M', date: '2026-12-14', kind: 'vault', detail: 'Active Vault CLTE1MCMGGFN26U6EJ1K + Income 14/12 g/sshahbaz Rs.1,000' },
+          { benefit: 'Cult_Elite_1M', date: '2026-12-14', kind: 'vault', detail: 'Active Vault CLTE1MCMGGFN26U6EJ1K · Income 14/12 g/sshahbaz Rs.1,000' },
           { benefit: 'Cult_Live_90D', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Health_Thyrocare', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
           { benefit: 'Spa_Lakme', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
@@ -665,8 +1502,9 @@
         ] }
     ];
 
-    const STORE_KEY = 'rupay_mobile_heatmap_v1';
+    const STORE_KEY = 'rupay_mobile_heatmap_apple_v2';
     let st = loadState();
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORE_KEY);
@@ -678,11 +1516,14 @@
       return {
         quarter: 'Q4',
         simToday: '2026-12-18',
+        viewMode: 'cards',        // 'cards' (Apple wallet card strips) | 'matrix' (Heatmap table)
+        focusBenefit: 'all',      // 'all' or specific benefit id
         sortCol: 'Cult_Elite_1M',
         showAllCols: false,
-        expanded: false,
+        expandedMatrix: false,
         reveal: false,
         dark: true,
+        simOpen: false,
         search: '',
         bank: 'all',
         statusFilter: 'all',
@@ -691,28 +1532,24 @@
       };
     }
     function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(st)); } catch (_) {} }
-    function resetDemo() {
-      localStorage.removeItem(STORE_KEY);
-      const dk = st.dark;
-      st = loadState();
-      st.dark = dk;
-      saveState();
-      renderAll();
-    }
 
     function esc(s) {
       return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
-    // Period Window Engine: evaluates Q1/Q2/Q3/Q4 vs H1/H2 vs Annual against simToday
+    // =========================================================================
+    // 3. PERIOD EVIDENCE EVALUATOR
+    // =========================================================================
     function getWindowBounds(quarter, cadence) {
       const y = 2026;
       if (cadence === 'Q') {
         const idx = { Q1: 0, Q2: 3, Q3: 6, Q4: 9 }[quarter];
+        const lastDay = (m) => (m === 3 || m === 12 ? 31 : 30);
+        const em = idx + 3;
         return {
           label: quarter,
           start: `${y}-${String(idx + 1).padStart(2, '0')}-01`,
-          end: `${y}-${String(idx + 3).padStart(2, '0')}-31`
+          end: `${y}-${String(em).padStart(2, '0')}-${lastDay(em)}`
         };
       }
       if (cadence === 'H') {
@@ -726,12 +1563,18 @@
 
     function evaluateCell(card, benefitId) {
       if (card.status === 'BLOCKED' || /not working/i.test(card.comment)) {
-        return { cls: 'c-na', priority: 5, period: '--', statusText: 'Dead', badge: 'Not Working', detail: card.comment || 'Blocked card', cadence: null };
+        return {
+          cls: 'st-na', priority: 5, period: '--', stateLabel: 'Not Working',
+          badge: 'Not Working', detail: card.comment || 'Blocked card', cadence: null
+        };
       }
       const tier = resolveTier(card);
       const cadence = getCadence(tier, benefitId);
       if (!cadence) {
-        return { cls: 'c-na', priority: 5, period: '--', statusText: 'N/A', badge: 'Not Applicable', detail: 'Not offered on this card BIN/tier', cadence: null };
+        return {
+          cls: 'st-na', priority: 5, period: '--', stateLabel: 'N/A',
+          badge: 'Not Applicable', detail: 'Not included on this card BIN/tier', cadence: null
+        };
       }
 
       const win = getWindowBounds(st.quarter, cadence);
@@ -739,69 +1582,322 @@
 
       if (ev) {
         if (ev.flag) {
-          return { cls: 'c-flag', priority: 1, period: win.label, statusText: 'Audit', badge: `${win.label} Audit Flag`, detail: ev.detail, cadence, win };
+          return {
+            cls: 'st-flag', priority: 1, period: win.label, stateLabel: 'Audit Flag',
+            badge: `${win.label} Audit Flag`, detail: ev.detail, cadence, win
+          };
         }
         if (ev.kind === 'vault') {
-          return { cls: 'c-vault', priority: 2, period: win.label, statusText: 'Vault', badge: `${win.label} In Vault`, detail: ev.detail, cadence, win };
+          return {
+            cls: 'st-vault', priority: 2, period: win.label, stateLabel: `${win.label} In Vault`,
+            badge: `${win.label} In Vault`, detail: ev.detail, cadence, win
+          };
         }
-        return { cls: 'c-redeemed', priority: 3, period: win.label, statusText: 'Redm', badge: `${win.label} Redeemed`, detail: ev.detail, cadence, win };
+        return {
+          cls: 'st-redeemed', priority: 3, period: win.label, stateLabel: `${win.label} Redeemed`,
+          badge: `${win.label} Redeemed`, detail: ev.detail, cadence, win
+        };
       }
 
       if (!card.cardNumber && benefitId === 'Cult_Elite_1M') {
-        return { cls: 'c-flag', priority: 1, period: win.label, statusText: 'No #', badge: `${win.label} Missing #`, detail: 'Card number missing in master list', cadence, win };
+        return {
+          cls: 'st-flag', priority: 1, period: win.label, stateLabel: 'Missing #',
+          badge: `${win.label} Missing #`, detail: 'Card number missing in master list', cadence, win
+        };
       }
 
-      // Compare window against today's simulated date
       if (st.simToday >= win.start && st.simToday <= win.end) {
-        return { cls: 'c-pending', priority: 0, period: win.label, statusText: 'Pend', badge: `${win.label} Pending`, detail: `Open redemption window (${win.start} to ${win.end})`, cadence, win };
+        return {
+          cls: 'st-pending', priority: 0, period: win.label, stateLabel: `${win.label} Pending`,
+          badge: `${win.label} Pending`, detail: `Open redemption window (${win.start} to ${win.end})`, cadence, win
+        };
       }
       if (st.simToday > win.end) {
-        return { cls: 'c-muted', priority: 4, period: win.label, statusText: 'Miss', badge: `${win.label} Missed`, detail: `Window closed on ${win.end} without recorded redemption`, cadence, win };
+        const closedWord = cadence === 'H' ? 'Expired' : 'Missed';
+        return {
+          cls: 'st-muted', priority: 4, period: win.label, stateLabel: `${win.label} ${closedWord}`,
+          badge: `${win.label} ${closedWord}`, detail: `Window closed on ${win.end} with no recorded claim`, cadence, win
+        };
       }
-      return { cls: 'c-muted', priority: 4, period: win.label, statusText: 'Soon', badge: `${win.label} Upcoming`, detail: `Opens ${win.start}`, cadence, win };
+      return {
+        cls: 'st-muted', priority: 4, period: win.label, stateLabel: `${win.label} Upcoming`,
+        badge: `${win.label} Upcoming`, detail: `Window opens ${win.start}`, cadence, win
+      };
     }
 
+    function stateIcon(cls) {
+      if (cls === 'st-redeemed') {
+        return '<svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
+      }
+      if (cls === 'st-pending') {
+        return '<svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>';
+      }
+      if (cls === 'st-vault') {
+        return '<svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z"/></svg>';
+      }
+      if (cls === 'st-flag') {
+        return '<svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>';
+      }
+      if (cls === 'st-muted') {
+        return '<svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>';
+      }
+      return '<svg aria-hidden="true" class="svg-12" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13H5v-2h14v2z"/></svg>';
+    }
+
+    // =========================================================================
+    // 4. INTERACTIVE 1:1 POINTER SHEET CONTROLLER (§2 Direct Manipulation + §5/6)
+    // =========================================================================
+    const sheetEl = document.getElementById('sheet-panel');
+    const scrimEl = document.getElementById('sheet-scrim');
+    const phoneEl = document.getElementById('phone-frame');
+    const grabEl = document.getElementById('sheet-grab');
+
+    let sheetOpen = false;
+    let sheetY = 900; // px from open (0 = open, >= panelH = closed)
+    let panelHeight = 520;
+
+    function updateSheetVisuals(y) {
+      sheetY = y;
+      panelHeight = sheetEl.offsetHeight || 520;
+      sheetEl.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
+
+      const progress = Math.max(0, Math.min(1, 1 - y / panelHeight));
+      scrimEl.style.opacity = (progress).toFixed(3);
+
+      // Push back background iOS UIKit sheet presentation
+      if (!prefersReducedMotion()) {
+        const scale = 1 - progress * 0.048;
+        const radius = progress * 18;
+        const ty = progress * 8;
+        phoneEl.style.transform = `translate3d(0, ${ty.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+        phoneEl.style.borderRadius = `${radius.toFixed(1)}px`;
+      }
+    }
+
+    const sheetSpring = new SpringAnimator(900, (y) => updateSheetVisuals(y));
+
+    function openSheetWithAnimation(originRect = null) {
+      sheetOpen = true;
+      scrimEl.classList.add('active');
+      if (originRect && !prefersReducedMotion()) {
+        const ox = Math.round(originRect.left + originRect.width / 2);
+        sheetEl.style.transformOrigin = `${ox}px bottom`;
+      } else {
+        sheetEl.style.transformOrigin = 'center bottom';
+      }
+      panelHeight = sheetEl.offsetHeight || 520;
+      if (sheetY >= panelHeight) sheetY = panelHeight;
+      sheetSpring.snap(sheetY);
+      sheetSpring.animateTo(0, { dampingRatio: 0.94, response: 0.34 });
+    }
+
+    function closeSheet(velocity = 0) {
+      if (!sheetOpen) return;
+      sheetOpen = false;
+      const targetY = (sheetEl.offsetHeight || 520) + 28;
+      sheetSpring.animateTo(targetY, {
+        dampingRatio: velocity > 120 ? 0.86 : 1.0,
+        response: 0.30,
+        velocity,
+        onRest: () => {
+          if (!sheetOpen) {
+            scrimEl.classList.remove('active');
+            updateSheetVisuals(targetY);
+          }
+        }
+      });
+    }
+
+    scrimEl.addEventListener('click', (e) => {
+      if (e.target === scrimEl) closeSheet(0);
+    });
+
+    // Drag gesture tracking with velocity history + rubberbanding + momentum projection
+    let dragActive = false;
+    let dragGrabOffset = 0;
+    let dragStartY = 0;
+    let velHistory = [];
+
+    grabEl.addEventListener('pointerdown', (e) => {
+      if (!sheetOpen || e.button !== 0) return;
+      dragActive = true;
+      sheetSpring.stop();
+      grabEl.setPointerCapture(e.pointerId);
+      dragGrabOffset = e.clientY - sheetY;
+      dragStartY = e.clientY;
+      velHistory = [{ y: e.clientY, t: performance.now() }];
+    });
+
+    grabEl.addEventListener('pointermove', (e) => {
+      if (!dragActive) return;
+      const now = performance.now();
+      const rawY = e.clientY - dragGrabOffset;
+      const h = sheetEl.offsetHeight || 520;
+      const nextY = rawY < 0 ? rubberband(rawY, h * 0.45, 0.55) : rawY;
+      updateSheetVisuals(nextY);
+      velHistory.push({ y: e.clientY, t: now });
+      velHistory = velHistory.filter(p => now - p.t < 90);
+    });
+
+    function releaseSheetDrag() {
+      if (!dragActive) return;
+      dragActive = false;
+      const now = performance.now();
+      const recent = velHistory.filter(p => now - p.t < 110);
+      let releaseVel = 0;
+      if (recent.length >= 2) {
+        const first = recent[0];
+        const last = recent[recent.length - 1];
+        const dt = Math.max(1, last.t - first.t);
+        releaseVel = ((last.y - first.y) / dt) * 1000;
+      }
+      const h = sheetEl.offsetHeight || 520;
+      const projected = sheetY + project(releaseVel, 0.994);
+      if (projected > h * 0.34 || releaseVel > 650) {
+        closeSheet(Math.max(0, releaseVel));
+      } else {
+        sheetSpring.animateTo(0, { dampingRatio: 0.84, response: 0.32, velocity: releaseVel });
+      }
+    }
+
+    grabEl.addEventListener('pointerup', releaseSheetDrag);
+    grabEl.addEventListener('pointercancel', releaseSheetDrag);
+
+    // =========================================================================
+    // 5. ACTIONS & MUTATIONS
+    // =========================================================================
     function setQuarter(q) {
       st.quarter = q;
-      // If user picks Q1/Q2/Q4 from TODAY bar perspective, keep simToday unchanged so they can compare Missed vs Open vs Upcoming!
-      saveState(); renderAll();
+      tickHaptic();
+      saveState();
+      renderAll();
     }
+
+    function setViewMode(mode) {
+      st.viewMode = mode;
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
+
+    function toggleSimDrawer() {
+      st.simOpen = !st.simOpen;
+      tickHaptic();
+      saveState();
+      renderHeaderControls();
+    }
+
     function setSimToday(d) {
       st.simToday = d;
       if (d <= '2026-03-31') st.quarter = 'Q1';
       else if (d <= '2026-06-30') st.quarter = 'Q2';
       else if (d <= '2026-09-30') st.quarter = 'Q3';
       else st.quarter = 'Q4';
-      saveState(); renderAll();
+      tickHaptic();
+      saveState();
+      renderAll();
     }
-    function setSortCol(id) { st.sortCol = id; saveState(); renderAll(); }
-    function toggleAllColumns() { st.showAllCols = !st.showAllCols; saveState(); renderAll(); }
-    function toggleExpandedGrid() { st.expanded = !st.expanded; saveState(); renderAll(); }
-    function toggleReveal() { st.reveal = !st.reveal; saveState(); renderAll(); }
-    function toggleTheme() { st.dark = !st.dark; saveState(); renderAll(); }
-    function setSearch(v) { st.search = v; renderTable(); }
-    function setBankFilter(v) { st.bank = v; saveState(); renderAll(); }
-    function setStatusFilter(v) { st.statusFilter = v; saveState(); renderAll(); }
+
+    function resetDemo() {
+      localStorage.removeItem(STORE_KEY);
+      const dk = st.dark;
+      st = loadState();
+      st.dark = dk;
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
+
+    function setFocusBenefit(bId) {
+      const valid = bId === 'all' || ALL_BENEFITS.some(x => x.id === bId);
+      st.focusBenefit = valid ? bId : 'all';
+      if (st.focusBenefit !== 'all') st.sortCol = st.focusBenefit;
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
+
+    function setSortCol(id) {
+      st.sortCol = id;
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
+
+    function toggleAllColumns() {
+      st.showAllCols = !st.showAllCols;
+      if (!st.showAllCols) {
+        const coreIds = new Set(ALL_BENEFITS.filter(b => b.core).map(b => b.id));
+        if (st.focusBenefit !== 'all' && !coreIds.has(st.focusBenefit)) st.focusBenefit = 'all';
+        if (!coreIds.has(st.sortCol)) st.sortCol = 'Cult_Elite_1M';
+      }
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
+
+    function toggleExpandedMatrix() {
+      st.expandedMatrix = !st.expandedMatrix;
+      tickHaptic();
+      saveState();
+      renderContent();
+    }
+
+    function toggleReveal() {
+      st.reveal = !st.reveal;
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
+
+    function toggleTheme() {
+      st.dark = !st.dark;
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
+
+    function setSearch(v) {
+      st.search = v;
+      renderContent();
+    }
+
+    function setBankFilter(v) {
+      st.bank = v;
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
+
+    function setStatusFilter(v) {
+      st.statusFilter = (st.statusFilter === v && v !== 'all') ? 'all' : v;
+      tickHaptic();
+      saveState();
+      renderAll();
+    }
 
     let undoTimer = null;
     function showUndo(msg) {
-      const el = document.getElementById('undo-toast');
+      const el = document.getElementById('undo-pill');
       document.getElementById('undo-msg').textContent = msg;
       el.classList.add('open');
       if (undoTimer) clearTimeout(undoTimer);
-      undoTimer = setTimeout(() => el.classList.remove('open'), 4000);
+      undoTimer = setTimeout(() => el.classList.remove('open'), 4500);
     }
+
     function pushSnapshot(lbl) {
       st.undoStack.push({ lbl, cards: JSON.parse(JSON.stringify(st.cards)) });
       if (st.undoStack.length > 15) st.undoStack.shift();
     }
+
     function undoLast() {
       const prev = st.undoStack.pop();
       if (!prev) return;
       st.cards = prev.cards;
+      tickHaptic();
       saveState();
       renderAll();
-      document.getElementById('undo-toast').classList.remove('open');
+      document.getElementById('undo-pill').classList.remove('open');
     }
 
     function applyCellMutation(cardId, benefitId, kind, customDetail) {
@@ -822,8 +1918,9 @@
           detail: customDetail || `${win.label} ${kind === 'vault' ? 'Saved to Vault' : 'Redeemed'} (${useDate})`
         });
       }
+      tickHaptic();
       saveState();
-      closeSheet();
+      closeSheet(0);
       renderAll();
       showUndo(`Updated ${card.name} · ${win.label}`);
     }
@@ -840,163 +1937,340 @@
       if (cvv) card.cvv = cvv;
       card.comment = '';
       card.flag = null;
+      tickHaptic();
       saveState();
-      closeSheet();
+      closeSheet(0);
       renderAll();
       showUndo(`Saved •••• ${num.slice(-4)} on ${card.name}`);
     }
 
-    function openCellSheet(cardId, benefitId) {
+    function openCellSheet(cardId, benefitId, triggerEl = null) {
       const card = st.cards.find(c => c.id === cardId);
       if (!card) return;
       const ben = ALL_BENEFITS.find(b => b.id === benefitId) || ALL_BENEFITS[0];
       const cell = evaluateCell(card, benefitId);
-      const cadenceLabel = cell.cadence === 'Q' ? 'Quarterly' : (cell.cadence === 'H' ? 'Half-Yearly (H1/H2)' : (cell.cadence === 'Y' ? 'Annual (Full Year)' : 'N/A'));
+      const tier = resolveTier(card);
+      const cadenceLabel = cell.cadence === 'Q' ? 'Quarterly' : (cell.cadence === 'H' ? 'Half-Yearly (H1/H2)' : (cell.cadence === 'Y' ? 'Annual (Full Year)' : 'Not Eligible'));
       const numDisplay = card.cardNumber
         ? (st.reveal ? card.cardNumber.replace(/(.{4})/g, '$1 ').trim() : '•••• ' + card.cardNumber.slice(-4))
-        : 'No Card Number';
+        : 'Missing Card #';
+
+      document.getElementById('sheet-header-content').innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+          <div style="min-width:0;">
+            <div style="font-size:11.5px; font-weight:600; color:var(--label-2);">${esc(card.bank)} ${esc(tierLabel(tier))} · ${esc(cadenceLabel)}</div>
+            <div style="font-size:19px; font-weight:700; letter-spacing:-0.02em; line-height:1.2; margin-top:2px;">${esc(card.name)}</div>
+            <div class="mono" style="font-size:12px; color:var(--label-2); margin-top:3px;">${esc(numDisplay)}${card.expiry ? ' · Exp ' + esc(card.expiry) : ''}</div>
+          </div>
+          <span class="wc-summary-pill ${cell.cls}">${esc(cell.badge)}</span>
+        </div>
+      `;
 
       document.getElementById('sheet-body').innerHTML = `
-        <div class="drag-pill"></div>
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-          <div>
-            <div style="font-size:11px; font-weight:700; color:var(--text-muted);">${esc(card.bank)} ${card.cardType} · ${esc(cadenceLabel)}</div>
-            <h3 style="margin:2px 0; font-size:16px; font-weight:800;">${esc(card.name)}</h3>
-            <div class="mono" style="font-size:11.5px; color:var(--text-sub);">${esc(numDisplay)} ${card.expiry ? '· '+esc(card.expiry) : ''}</div>
-          </div>
-          <span class="tile ${cell.cls}" style="width:auto; padding:5px 10px;">
-            <span class="t-per" style="font-size:11px;">${esc(cell.badge)}</span>
-          </span>
-        </div>
-
-        <div class="card-box">
-          <div style="font-weight:700; margin-bottom:4px;">${esc(ben.name)} · ${esc(st.quarter)} 2026</div>
-          <div style="color:var(--text-sub); line-height:1.4;">${esc(cell.detail)}</div>
-          ${cell.win ? `<div class="mono" style="margin-top:6px; font-size:10.5px; color:var(--text-muted);">Window: ${cell.win.start} -> ${cell.win.end} (Today: ${st.simToday})</div>` : ''}
+        <div class="info-block">
+          <div style="font-size:13.5px; font-weight:700;">${esc(ben.name)} · ${esc(st.quarter)} 2026</div>
+          <div style="font-size:13px; color:var(--label-2); line-height:1.45;">${esc(cell.detail)}</div>
+          ${cell.win ? `<div class="mono" style="font-size:11px; color:var(--label-3); margin-top:4px;">Window ${cell.win.start} to ${cell.win.end} · Simulated Today ${st.simToday}</div>` : ''}
         </div>
 
         ${!card.cardNumber ? `
-          <form onsubmit="event.preventDefault(); saveSheetCardNum('${esc(card.id)}')" class="card-box" style="display:flex; flex-direction:column; gap:8px; border-color:var(--amber-border);">
-            <div style="font-weight:700; color:var(--amber-text);">Assign Missing Card #</div>
-            <input id="sh-card-num" class="inp-box mono" placeholder="16-digit card number" required>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <input id="sh-card-exp" class="inp-box mono" placeholder="MM/YY">
-              <input id="sh-card-cvv" class="inp-box mono" placeholder="CVV">
+          <form onsubmit="event.preventDefault(); saveSheetCardNum('${esc(card.id)}')" class="info-block" style="border-color:var(--tint-amber-border);">
+            <div style="font-size:13px; font-weight:700; color:var(--tint-amber-text);">Assign Missing Card Number</div>
+            <input id="sh-card-num" class="ios-input mono" placeholder="16-digit card number" required>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:4px;">
+              <input id="sh-card-exp" class="ios-input mono" placeholder="MM/YY">
+              <input id="sh-card-cvv" class="ios-input mono" placeholder="CVV">
             </div>
-            <button type="submit" class="btn-solid">Save Card Details</button>
+            <button type="submit" class="btn-primary tap-target" style="margin-top:6px;">Save Card Details</button>
           </form>
         ` : ''}
 
         ${cell.cadence ? `
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <button class="btn-solid" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'redeemed', '${esc(cell.win.label)} Redeemed manually')">Mark ${esc(cell.win.label)} Redeemed</button>
-            <button class="btn-outline" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'vault', '${esc(cell.win.label)} Saved to Vault')">Save In Vault</button>
-            <button class="btn-outline" style="grid-column:1 / -1; color:var(--rose-text); border-color:var(--rose-border);" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'clear')">Clear / Reset to ${st.simToday >= cell.win.start && st.simToday <= cell.win.end ? esc(cell.win.label)+' Pending' : 'Unclaimed'}</button>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <button class="btn-primary tap-target" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'redeemed', '${esc(cell.win.label)} Redeemed')">
+              <svg aria-hidden="true" class="svg-16" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+              <span>Mark ${esc(cell.win.label)} Redeemed</span>
+            </button>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <button class="btn-secondary tap-target" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'vault', '${esc(cell.win.label)} Saved to Vault')">Save In Vault</button>
+              <button class="btn-destructive tap-target" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'clear')">Reset ${esc(cell.win.label)}</button>
+            </div>
           </div>
         ` : ''}
 
-        <button class="btn-outline" onclick="closeSheet()">Close</button>
+        <button class="btn-secondary tap-target" onclick="closeSheet(0)">Done</button>
       `;
-      document.getElementById('sheet-bg').classList.add('open');
-    }
-    function closeSheet() { document.getElementById('sheet-bg').classList.remove('open'); }
 
-    function renderKPIs() {
-      const sortId = st.sortCol;
-      let openPend = 0, redm = 0, flags = 0, missed = 0;
-      st.cards.forEach(c => {
-        const res = evaluateCell(c, sortId);
-        if (res.cls === 'c-pending') openPend++;
-        else if (res.cls === 'c-redeemed' || res.cls === 'c-vault') redm++;
-        else if (res.cls === 'c-flag') flags++;
-        else if (res.cls === 'c-muted') missed++;
-      });
-      const bShort = ALL_BENEFITS.find(x => x.id === sortId)?.short || 'CultE';
-      document.getElementById('kpi-row').innerHTML = `
-        <div class="kpi-box"><span class="kpi-k">${esc(bShort)} Open</span><span class="kpi-v mono" style="color:var(--rose-text);">${openPend}</span></div>
-        <div class="kpi-box"><span class="kpi-k">Redeemed</span><span class="kpi-v mono" style="color:var(--emerald-text);">${redm}</span></div>
-        <div class="kpi-box"><span class="kpi-k">Audit Flag</span><span class="kpi-v mono" style="color:var(--amber-text);">${flags}</span></div>
-        <div class="kpi-box"><span class="kpi-k">${openPend ? 'Period' : 'Closed/Miss'}</span><span class="kpi-v mono" style="color:var(--text-sub);">${openPend ? st.quarter : missed}</span></div>
-      `;
+      const rect = triggerEl && triggerEl.getBoundingClientRect ? triggerEl.getBoundingClientRect() : null;
+      openSheetWithAnimation(rect);
     }
 
-    function renderTable() {
-      const cols = st.showAllCols ? ALL_BENEFITS : ALL_BENEFITS.filter(b => b.core);
+    // =========================================================================
+    // 6. RENDERING PIPELINE
+    // =========================================================================
+    function getFilteredCards(cols) {
+      const targetBen = st.focusBenefit !== 'all' ? st.focusBenefit : st.sortCol;
       const q = st.search.trim().toLowerCase();
 
-      let filtered = st.cards.filter(c => {
+      let list = st.cards.filter(c => {
         if (st.bank !== 'all' && c.bank !== st.bank) return false;
         if (q && ![c.name, c.cardNumber, c.bank, c.comment].join(' ').toLowerCase().includes(q)) return false;
+
         if (st.statusFilter === 'pending') {
-          return cols.some(b => evaluateCell(c, b.id).cls === 'c-pending');
+          if (st.focusBenefit !== 'all') return evaluateCell(c, targetBen).cls === 'st-pending';
+          return cols.some(b => evaluateCell(c, b.id).cls === 'st-pending');
         }
         if (st.statusFilter === 'flagged') {
-          return cols.some(b => evaluateCell(c, b.id).cls === 'c-flag');
+          if (st.focusBenefit !== 'all') return evaluateCell(c, targetBen).cls === 'st-flag';
+          return cols.some(b => evaluateCell(c, b.id).cls === 'st-flag');
+        }
+        if (st.statusFilter === 'vault') {
+          if (st.focusBenefit !== 'all') return evaluateCell(c, targetBen).cls === 'st-vault';
+          return cols.some(b => evaluateCell(c, b.id).cls === 'st-vault');
+        }
+        if (st.statusFilter === 'redeemed') {
+          if (st.focusBenefit !== 'all') return evaluateCell(c, targetBen).cls === 'st-redeemed';
+          return cols.some(b => evaluateCell(c, b.id).cls === 'st-redeemed');
         }
         return true;
       });
 
-      // Gravity sort by selected benefit column: Open Pending (0) -> Flag (1) -> Vault (2) -> Redeemed (3) -> Missed/Soon (4) -> N/A (5)
-      filtered.sort((a, b) => {
-        const ea = evaluateCell(a, st.sortCol);
-        const eb = evaluateCell(b, st.sortCol);
-        if (ea.priority !== eb.priority) return ea.priority - eb.priority;
+      // Gravity sort: Open Pending (0) -> Flag (1) -> Vault (2) -> Redeemed (3) -> Missed/Soon (4) -> N/A (5)
+      list.sort((a, b) => {
+        const checkBenefits = st.focusBenefit !== 'all'
+          ? [st.focusBenefit]
+          : (st.viewMode === 'matrix' ? [st.sortCol] : cols.map(x => x.id));
+        const minPrio = (card) => Math.min(...checkBenefits.map(bid => evaluateCell(card, bid).priority));
+        const pa = minPrio(a);
+        const pb = minPrio(b);
+        if (pa !== pb) return pa - pb;
         return a.name.localeCompare(b.name);
       });
 
-      const colCounts = {};
-      cols.forEach(b => {
-        colCounts[b.id] = st.cards.filter(c => evaluateCell(c, b.id).cls === 'c-pending').length;
+      return list;
+    }
+
+    function renderHeaderControls() {
+      const simMap = {
+        '2026-02-15': { txt: 'Feb 15 Sim', sim: true },
+        '2026-05-15': { txt: 'May 15 Sim', sim: true },
+        '2026-12-18': { txt: 'Dec 18 Live', sim: false }
+      };
+      const meta = simMap[st.simToday] || { txt: st.simToday, sim: true };
+      document.getElementById('lbl-today-sub').textContent = `${st.quarter} 2026 · ${meta.txt}`;
+      document.getElementById('date-dot').classList.toggle('sim', meta.sim);
+
+      const drawer = document.getElementById('sim-drawer');
+      drawer.classList.toggle('open', !!st.simOpen);
+      document.getElementById('btn-sim-toggle').setAttribute('aria-expanded', st.simOpen ? 'true' : 'false');
+
+      document.querySelectorAll('#seg-quarter .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.q === st.quarter));
+      document.querySelectorAll('#seg-view .seg-btn').forEach(b => b.classList.toggle('active', b.dataset.view === st.viewMode));
+      document.querySelectorAll('.sim-option').forEach(b => b.classList.toggle('active', b.dataset.today === st.simToday));
+
+      document.getElementById('btn-reveal').classList.toggle('active', !!st.reveal);
+      const scopeBtn = document.getElementById('btn-scope');
+      scopeBtn.classList.toggle('active', !!st.showAllCols);
+      scopeBtn.textContent = st.showAllCols ? '13 All' : '5 Core';
+
+      qThumb.syncToActive();
+      vThumb.syncToActive();
+    }
+
+    function renderStatusRail(cols) {
+      const targetIds = st.focusBenefit !== 'all' ? [st.focusBenefit] : cols.map(b => b.id);
+      let pend = 0, flag = 0, vault = 0, redm = 0;
+
+      st.cards.forEach(c => {
+        const evals = targetIds.map(bid => evaluateCell(c, bid));
+        if (evals.some(e => e.cls === 'st-pending')) pend++;
+        if (evals.some(e => e.cls === 'st-flag')) flag++;
+        if (evals.some(e => e.cls === 'st-vault')) vault++;
+        if (evals.some(e => e.cls === 'st-redeemed')) redm++;
       });
 
-      const html = `
-        <table class="m-heat ${st.expanded || st.showAllCols ? 'expanded' : ''}">
-          <thead>
-            <tr>
-              <th onclick="setSortCol(st.sortCol)">Cards (${filtered.length})</th>
-              ${cols.map(b => `
-                <th class="${st.sortCol === b.id ? 'sorted' : ''}" onclick="setSortCol('${b.id}')">
-                  <div class="col-hd">
-                    <span>${esc(b.short)}</span>
-                    <span class="col-cnt mono ${colCounts[b.id]===0?'zero':''}">${colCounts[b.id]}</span>
-                  </div>
-                </th>
-              `).join('')}
-            </tr>
-          </thead>
-          <tbody>
-            ${filtered.map(c => {
-              const leadCell = evaluateCell(c, st.sortCol);
-              const railCls = leadCell.cls === 'c-pending' ? 'is-pending-row' : (leadCell.cls === 'c-flag' ? 'is-flagged-row' : (leadCell.cls === 'c-redeemed' ? 'is-done-row' : ''));
-              const subTxt = c.cardNumber
-                ? (st.reveal ? c.cardNumber.replace(/(.{4})/g, '$1 ').trim() : c.bank + ' · ' + c.cardNumber.slice(-4))
-                : 'No card #';
-              return `
-                <tr class="${railCls}">
-                  <td>
-                    <div class="card-nm">${esc(c.name)}</div>
-                    <div class="card-meta mono"><span>${esc(subTxt)}</span></div>
-                  </td>
-                  ${cols.map(b => {
-                    const res = evaluateCell(c, b.id);
-                    const lbl = st.expanded ? res.badge : res.statusText;
-                    const perTxt = st.expanded ? '' : res.period;
+      const mk = (id, label, count, dotColor, activeCls) => {
+        const act = st.statusFilter === id ? activeCls : '';
+        return `
+          <button class="st-pill tap-target ${act}" onclick="setStatusFilter('${id}')">
+            ${dotColor ? `<span class="dot" style="background:${dotColor};"></span>` : ''}
+            <span>${label}</span>
+            <span class="cnt num">${count}</span>
+          </button>
+        `;
+      };
+
+      document.getElementById('status-rail').innerHTML = [
+        mk('all', 'All Cards', st.cards.length, '', 'active-all'),
+        mk('pending', 'Pending', pend, 'var(--tint-red)', 'active-pending'),
+        mk('flagged', 'Audit Flag', flag, 'var(--tint-amber)', 'active-flagged'),
+        mk('vault', 'In Vault', vault, 'var(--tint-cyan)', 'active-vault'),
+        mk('redeemed', 'Redeemed', redm, 'var(--tint-green)', 'active-redeemed')
+      ].join('');
+    }
+
+    function renderBenefitAndBankRails() {
+      const cols = st.showAllCols ? ALL_BENEFITS : ALL_BENEFITS.filter(b => b.core);
+
+      const benChips = [
+        `<button class="ben-chip tap-target ${st.focusBenefit === 'all' ? 'active' : ''}" onclick="setFocusBenefit('all')">All Benefits</button>`
+      ];
+      cols.forEach(b => {
+        const openCnt = st.cards.filter(c => evaluateCell(c, b.id).cls === 'st-pending').length;
+        const active = st.focusBenefit === b.id ? 'active' : '';
+        benChips.push(`
+          <button class="ben-chip tap-target ${active}" onclick="setFocusBenefit('${b.id}')">
+            <span>${esc(b.short)}</span>
+            ${openCnt > 0 ? `<span class="badge-pend num">${openCnt}</span>` : ''}
+          </button>
+        `);
+      });
+      document.getElementById('benefit-rail').innerHTML = benChips.join('');
+
+      const banks = ['all', 'PNB', 'BoB', 'Canara', 'Union', 'Jana'];
+      document.getElementById('bank-rail').innerHTML = banks.map(b => `
+        <button class="bank-btn tap-target ${st.bank === b ? 'active' : ''}" onclick="setBankFilter('${b}')">${b === 'all' ? 'All Banks' : b}</button>
+      `).join('');
+    }
+
+    function renderContent() {
+      const cols = st.showAllCols ? ALL_BENEFITS : ALL_BENEFITS.filter(b => b.core);
+      const list = getFilteredCards(cols);
+      const wrap = document.getElementById('content-area');
+
+      if (!list.length) {
+        wrap.innerHTML = `
+          <div class="wallet-card" style="text-align:center; padding:28px 16px;">
+            <div style="font-size:15px; font-weight:700;">No Matching Cards</div>
+            <div style="font-size:13px; color:var(--label-2);">Clear search or switch status filter to inspect other periods.</div>
+          </div>
+        `;
+        return;
+      }
+
+      if (st.viewMode === 'matrix') {
+        const wideCls = (st.expandedMatrix || st.showAllCols) ? 'wide' : '';
+        wrap.innerHTML = `
+          <div class="matrix-shell">
+            <div class="matrix-toolbar">
+              <span>${list.length} cards · Sort: <strong>${esc(ALL_BENEFITS.find(x => x.id === st.sortCol)?.short || '')}</strong></span>
+              <button class="scope-btn tap-target ${st.expandedMatrix ? 'active' : ''}" onclick="toggleExpandedMatrix()">${st.expandedMatrix ? 'Wide Labels' : 'Compact Grid'}</button>
+            </div>
+            <div style="overflow-x:auto;">
+              <table class="m-table ${wideCls}">
+                <thead>
+                  <tr>
+                    <th onclick="setSortCol(st.sortCol)">Card</th>
+                    ${cols.map(b => `
+                      <th class="${st.sortCol === b.id ? 'is-sort' : ''}" onclick="setSortCol('${b.id}')">${esc(b.badge)}</th>
+                    `).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${list.map(c => {
+                    const numTxt = c.cardNumber
+                      ? (st.reveal ? c.cardNumber.replace(/(.{4})/g, '$1 ').trim() : c.bank + ' · ' + c.cardNumber.slice(-4))
+                      : 'No #';
                     return `
-                      <td>
-                        <button class="tile ${res.cls}" onclick="openCellSheet('${esc(c.id)}', '${esc(b.id)}')" aria-label="${esc(c.name)} ${esc(b.name)} ${esc(res.badge)}">
-                          ${perTxt ? `<span class="t-per mono">${esc(perTxt)}</span>` : ''}
-                          <span class="t-st">${esc(lbl)}</span>
-                        </button>
-                      </td>
+                      <tr>
+                        <td>
+                          <div class="m-name">${esc(c.name)}</div>
+                          <div class="m-sub mono">${esc(numTxt)}</div>
+                        </td>
+                        ${cols.map(b => {
+                          const cell = evaluateCell(c, b.id);
+                          const wide = (st.expandedMatrix || st.showAllCols);
+                          return `
+                            <td>
+                              <button class="mx-tile ${cell.cls} tap-target" onclick="openCellSheet('${esc(c.id)}', '${esc(b.id)}', this)" aria-label="${esc(c.name)} ${esc(b.name)} ${esc(cell.badge)}">
+                                ${stateIcon(cell.cls)}
+                                <span class="mx-per">${esc(wide ? cell.stateLabel : cell.period)}</span>
+                              </button>
+                            </td>
+                          `;
+                        }).join('')}
+                      </tr>
                     `;
                   }).join('')}
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      `;
-      document.getElementById('heatmap-wrap').innerHTML = html;
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // Single-Benefit Focused List Mode (clean Apple Wallet rows)
+      const benObj = st.focusBenefit !== 'all' ? ALL_BENEFITS.find(x => x.id === st.focusBenefit) : null;
+      if (benObj) {
+        wrap.innerHTML = `<div class="cards-stack">${list.map(c => {
+          const cell = evaluateCell(c, benObj.id);
+          const tier = resolveTier(c);
+          const cad = cell.cadence === 'Q' ? 'Quarterly' : (cell.cadence === 'H' ? 'Half-Yearly' : (cell.cadence === 'Y' ? 'Annual' : 'N/A'));
+          const numTxt = c.cardNumber
+            ? (st.reveal ? c.cardNumber.replace(/(.{4})/g, '$1 ').trim() : '•••• ' + c.cardNumber.slice(-4))
+            : 'No Card #';
+          return `
+            <button class="focus-row tap-target" style="width:100%; text-align:left;" onclick="openCellSheet('${esc(c.id)}', '${esc(benObj.id)}', this)">
+              <div class="focus-left">
+                <div class="wc-title">${esc(c.name)}</div>
+                <div class="wc-sub mono">${esc(c.bank)} ${esc(tierLabel(tier))} · ${esc(numTxt)} · ${esc(cad)}</div>
+              </div>
+              <div class="focus-right">
+                <span class="focus-badge ${cell.cls}">${esc(cell.badge)}</span>
+                <svg aria-hidden="true" class="svg-16" style="color:var(--label-3);" viewBox="0 0 24 24" fill="currentColor"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </div>
+            </button>
+          `;
+        }).join('')}</div>`;
+        return;
+      }
+
+      // Default Apple Cards Mode: Card Header + Spacious Semantic Tile Strip
+      wrap.innerHTML = `<div class="cards-stack">${list.map(c => {
+        const tier = resolveTier(c);
+        const isDead = (c.status === 'BLOCKED' || /not working/i.test(c.comment));
+        const evals = cols.map(b => ({ b, cell: evaluateCell(c, b.id) }));
+        const pendCnt = evals.filter(x => x.cell.cls === 'st-pending').length;
+        const flagCnt = evals.filter(x => x.cell.cls === 'st-flag').length;
+        const vaultCnt = evals.filter(x => x.cell.cls === 'st-vault').length;
+
+        let summaryHtml = '';
+        if (isDead) summaryHtml = `<span class="wc-summary-pill st-muted">Not Working</span>`;
+        else if (flagCnt > 0) summaryHtml = `<span class="wc-summary-pill st-flag">${flagCnt} Audit Flag</span>`;
+        else if (pendCnt > 0) summaryHtml = `<span class="wc-summary-pill st-pending num">${pendCnt} ${st.quarter} Pending</span>`;
+        else if (vaultCnt > 0) summaryHtml = `<span class="wc-summary-pill st-vault">${vaultCnt} In Vault</span>`;
+        else if (evals.some(x => x.cell.cls === 'st-redeemed')) summaryHtml = `<span class="wc-summary-pill st-redeemed">All Clear</span>`;
+        else summaryHtml = `<span class="wc-summary-pill st-muted">${esc(st.quarter)} Closed</span>`;
+
+        const numTxt = c.cardNumber
+          ? (st.reveal ? c.cardNumber.replace(/(.{4})/g, '$1 ').trim() : '•••• ' + c.cardNumber.slice(-4))
+          : 'No Card #';
+
+        return `
+          <article class="wallet-card ${isDead ? 'is-dead' : ''}">
+            <div class="wc-head">
+              <div style="min-width:0;">
+                <div class="wc-title">${esc(c.name)}</div>
+                <div class="wc-sub mono">
+                  <span>${esc(c.bank)} · ${esc(numTxt)}</span>
+                  <span>· ${esc(tierLabel(tier))}</span>
+                </div>
+              </div>
+              ${summaryHtml}
+            </div>
+            <div class="wc-tiles ${st.showAllCols ? 'scroll-13' : ''}">
+              ${evals.map(({ b, cell }) => `
+                <button class="ht-tile ${cell.cls} tap-target" onclick="openCellSheet('${esc(c.id)}', '${esc(b.id)}', this)" aria-label="${esc(c.name)} ${esc(b.name)} ${esc(cell.badge)}">
+                  ${stateIcon(cell.cls)}
+                  <span class="ht-ben">${esc(b.badge)}</span>
+                  <span class="ht-state">${esc(cell.cadence ? cell.period : '--')}</span>
+                </button>
+              `).join('')}
+            </div>
+          </article>
+        `;
+      }).join('')}</div>`;
     }
 
     function renderAll() {
@@ -1005,17 +2279,17 @@
       root.classList.toggle('dark', st.dark);
       root.dataset.theme = st.dark ? 'dark' : 'light';
 
-      document.querySelectorAll('.q-pill').forEach(p => p.classList.toggle('active', p.dataset.q === st.quarter));
-      document.querySelectorAll('.sim-chip').forEach(p => p.classList.toggle('active', p.dataset.today === st.simToday));
-      document.getElementById('btn-cols').classList.toggle('active', st.showAllCols);
-      document.getElementById('lbl-cols').textContent = st.showAllCols ? '13 All' : '5 Core';
-      document.getElementById('btn-density').classList.toggle('active', st.expanded);
-      document.getElementById('lbl-density').textContent = st.expanded ? 'Wide' : 'Fit';
-      document.getElementById('btn-reveal').classList.toggle('active', st.reveal);
-
-      renderKPIs();
-      renderTable();
+      const cols = st.showAllCols ? ALL_BENEFITS : ALL_BENEFITS.filter(b => b.core);
+      renderHeaderControls();
+      renderStatusRail(cols);
+      renderBenefitAndBankRails();
+      renderContent();
     }
+
+    window.addEventListener('resize', () => {
+      qThumb.syncToActive(true);
+      vThumb.syncToActive(true);
+    });
 
     renderAll();
   </script>
