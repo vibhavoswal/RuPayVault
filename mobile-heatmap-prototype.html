@@ -577,52 +577,75 @@
       flex-shrink: 0;
     }
 
-    /* Inside Card: Tactile Heatmap Grid (5 tiles cleanly in 2 rows or 1 scroll, NEVER cramped) */
+    /* Inside Card: Tactile Apple Horizontal Snap Carousel */
     .wc-tiles {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 6px;
-    }
-    .wc-tiles.scroll-13 {
       display: flex;
       overflow-x: auto;
+      overflow-y: hidden;
       scrollbar-width: none;
-      gap: 7px;
+      -webkit-overflow-scrolling: touch;
+      scroll-snap-type: x proximity;
+      scroll-padding-left: 14px;
+      gap: 8px;
       margin: 0 -14px;
-      padding: 0 14px;
+      padding: 2px 14px 4px;
+      touch-action: pan-x pan-y;
     }
-    .wc-tiles.scroll-13::-webkit-scrollbar { display: none; }
-    .wc-tiles.scroll-13 .ht-tile {
-      min-width: 72px;
-      flex-shrink: 0;
-    }
+    .wc-tiles::-webkit-scrollbar { display: none; }
 
     .ht-tile {
-      border-radius: 12px;
+      flex: 0 0 auto;
+      min-width: 110px;
+      max-width: 136px;
+      scroll-snap-align: start;
+      border-radius: 14px;
       border: 1px solid transparent;
-      padding: 8px 4px 7px;
+      padding: 9px 11px;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      min-height: 54px;
-      text-align: center;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 7px;
+      min-height: 66px;
+      text-align: left;
       background: var(--tint-muted-bg);
     }
+    .ht-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .ht-cad {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      opacity: 0.65;
+    }
+    .ht-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 100%;
+    }
     .ht-ben {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.15;
+      color: var(--label-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ht-state {
       font-size: 10.5px;
       font-weight: 700;
       letter-spacing: 0.005em;
-      line-height: 1.05;
-      color: var(--label-1);
-    }
-    .ht-state {
-      font-size: 9.5px;
-      font-weight: 700;
-      letter-spacing: 0.01em;
-      line-height: 1;
+      line-height: 1.1;
       opacity: 0.94;
+      white-space: nowrap;
     }
 
     /* Single-Benefit Focused List Row (when a specific benefit tab is chosen) */
@@ -2230,7 +2253,9 @@
       wrap.innerHTML = `<div class="cards-stack">${list.map(c => {
         const tier = resolveTier(c);
         const isDead = (c.status === 'BLOCKED' || /not working/i.test(c.comment));
-        const evals = cols.map(b => ({ b, cell: evaluateCell(c, b.id) }));
+        const evals = cols
+          .map((b, idx) => ({ b, idx, cell: evaluateCell(c, b.id) }))
+          .sort((x, y) => (x.cell.priority - y.cell.priority) || (x.idx - y.idx));
         const pendCnt = evals.filter(x => x.cell.cls === 'st-pending').length;
         const flagCnt = evals.filter(x => x.cell.cls === 'st-flag').length;
         const vaultCnt = evals.filter(x => x.cell.cls === 'st-vault').length;
@@ -2259,14 +2284,22 @@
               </div>
               ${summaryHtml}
             </div>
-            <div class="wc-tiles ${st.showAllCols ? 'scroll-13' : ''}">
-              ${evals.map(({ b, cell }) => `
-                <button class="ht-tile ${cell.cls} tap-target" onclick="openCellSheet('${esc(c.id)}', '${esc(b.id)}', this)" aria-label="${esc(c.name)} ${esc(b.name)} ${esc(cell.badge)}">
-                  ${stateIcon(cell.cls)}
-                  <span class="ht-ben">${esc(b.badge)}</span>
-                  <span class="ht-state">${esc(cell.cadence ? cell.period : '--')}</span>
-                </button>
-              `).join('')}
+            <div class="wc-tiles" role="region" aria-label="${esc(c.name)} benefit carousel">
+              ${evals.map(({ b, cell }) => {
+                const cadShort = cell.cadence === 'Q' ? 'Quarterly' : (cell.cadence === 'H' ? 'Half-Yr' : (cell.cadence === 'Y' ? 'Annual' : '--'));
+                return `
+                  <button class="ht-tile ${cell.cls} tap-target" onclick="if(this.dataset.dragged==='1'){this.dataset.dragged='';return;} openCellSheet('${esc(c.id)}', '${esc(b.id)}', this)" aria-label="${esc(c.name)} ${esc(b.name)} ${esc(cell.badge)}">
+                    <div class="ht-top">
+                      ${stateIcon(cell.cls)}
+                      <span class="ht-cad">${esc(cadShort)}</span>
+                    </div>
+                    <div class="ht-meta">
+                      <span class="ht-ben">${esc(b.short)}</span>
+                      <span class="ht-state">${esc(cell.stateLabel)}</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
             </div>
           </article>
         `;
@@ -2290,6 +2323,34 @@
       qThumb.syncToActive(true);
       vThumb.syncToActive(true);
     });
+
+    // Delegated smooth mouse-drag scrolling on card carousels (keeps native 120Hz touch inertia on iOS)
+    (function initCarouselMouseDrag() {
+      let track = null, startX = 0, startScroll = 0, moved = false;
+      document.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        const t = e.target.closest('.wc-tiles');
+        if (!t) return;
+        track = t; moved = false;
+        startX = e.clientX;
+        startScroll = t.scrollLeft;
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!track) return;
+        const dx = e.clientX - startX;
+        if (Math.abs(dx) > 5) moved = true;
+        if (moved) track.scrollLeft = startScroll - dx;
+      });
+      window.addEventListener('pointerup', () => {
+        if (!track) return;
+        const cur = track;
+        if (moved) {
+          cur.querySelectorAll('.ht-tile').forEach(el => { el.dataset.dragged = '1'; });
+          setTimeout(() => cur.querySelectorAll('.ht-tile').forEach(el => { el.dataset.dragged = ''; }), 60);
+        }
+        track = null; moved = false;
+      });
+    })();
 
     renderAll();
   </script>
