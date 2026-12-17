@@ -540,6 +540,7 @@
       display: flex;
       flex-direction: column;
       gap: 11px;
+      overflow: hidden;
     }
     .wallet-card.is-dead {
       opacity: 0.56;
@@ -586,6 +587,7 @@
       -webkit-overflow-scrolling: touch;
       scroll-snap-type: x proximity;
       scroll-padding-left: 14px;
+      overscroll-behavior-x: contain;
       gap: 8px;
       margin: 0 -14px;
       padding: 2px 14px 4px;
