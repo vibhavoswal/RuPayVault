@@ -1589,7 +1589,7 @@
     function evaluateCell(card, benefitId) {
       if (card.status === 'BLOCKED' || /not working/i.test(card.comment)) {
         return {
-          cls: 'st-na', priority: 5, period: '--', stateLabel: 'Not Working',
+          cls: 'st-na', priority: 6, period: '--', stateLabel: 'Not Working',
           badge: 'Not Working', detail: card.comment || 'Blocked card', cadence: null
         };
       }
@@ -1597,7 +1597,7 @@
       const cadence = getCadence(tier, benefitId);
       if (!cadence) {
         return {
-          cls: 'st-na', priority: 5, period: '--', stateLabel: 'N/A',
+          cls: 'st-na', priority: 6, period: '--', stateLabel: 'N/A',
           badge: 'Not Applicable', detail: 'Not included on this card BIN/tier', cadence: null
         };
       }
@@ -1619,7 +1619,7 @@
           };
         }
         return {
-          cls: 'st-redeemed', priority: 3, period: win.label, stateLabel: `${win.label} Redeemed`,
+          cls: 'st-redeemed', priority: 4, period: win.label, stateLabel: `${win.label} Redeemed`,
           badge: `${win.label} Redeemed`, detail: ev.detail, cadence, win
         };
       }
@@ -1640,12 +1640,12 @@
       if (st.simToday > win.end) {
         const closedWord = cadence === 'H' ? 'Expired' : 'Missed';
         return {
-          cls: 'st-muted', priority: 4, period: win.label, stateLabel: `${win.label} ${closedWord}`,
+          cls: 'st-muted', priority: 3, period: win.label, stateLabel: `${win.label} ${closedWord}`,
           badge: `${win.label} ${closedWord}`, detail: `Window closed on ${win.end} with no recorded claim`, cadence, win
         };
       }
       return {
-        cls: 'st-muted', priority: 4, period: win.label, stateLabel: `${win.label} Upcoming`,
+        cls: 'st-muted', priority: 5, period: win.label, stateLabel: `${win.label} Upcoming`,
         badge: `${win.label} Upcoming`, detail: `Window opens ${win.start}`, cadence, win
       };
     }
@@ -2258,17 +2258,6 @@
         const evals = cols
           .map((b, idx) => ({ b, idx, cell: evaluateCell(c, b.id) }))
           .sort((x, y) => (x.cell.priority - y.cell.priority) || (x.idx - y.idx));
-        const pendCnt = evals.filter(x => x.cell.cls === 'st-pending').length;
-        const flagCnt = evals.filter(x => x.cell.cls === 'st-flag').length;
-        const vaultCnt = evals.filter(x => x.cell.cls === 'st-vault').length;
-
-        let summaryHtml = '';
-        if (isDead) summaryHtml = `<span class="wc-summary-pill st-muted">Not Working</span>`;
-        else if (flagCnt > 0) summaryHtml = `<span class="wc-summary-pill st-flag">${flagCnt} Audit Flag</span>`;
-        else if (pendCnt > 0) summaryHtml = `<span class="wc-summary-pill st-pending num">${pendCnt} ${st.quarter} Pending</span>`;
-        else if (vaultCnt > 0) summaryHtml = `<span class="wc-summary-pill st-vault">${vaultCnt} In Vault</span>`;
-        else if (evals.some(x => x.cell.cls === 'st-redeemed')) summaryHtml = `<span class="wc-summary-pill st-redeemed">All Clear</span>`;
-        else summaryHtml = `<span class="wc-summary-pill st-muted">${esc(st.quarter)} Closed</span>`;
 
         const numTxt = c.cardNumber
           ? (st.reveal ? c.cardNumber.replace(/(.{4})/g, '$1 ').trim() : '•••• ' + c.cardNumber.slice(-4))
@@ -2281,10 +2270,9 @@
                 <div class="wc-title">${esc(c.name)}</div>
                 <div class="wc-sub mono">
                   <span>${esc(c.bank)} · ${esc(numTxt)}</span>
-                  <span>· ${esc(tierLabel(tier))}</span>
+                  <span>· ${isDead ? 'Not Working' : esc(tierLabel(tier))}</span>
                 </div>
               </div>
-              ${summaryHtml}
             </div>
             <div class="wc-tiles" role="region" aria-label="${esc(c.name)} benefit carousel">
               ${evals.map(({ b, cell }) => {
