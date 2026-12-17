@@ -2794,9 +2794,15 @@
     }
     #view-quarterly-tracker .qt-sim-drawer.open { max-height: 92px; opacity: 1; }
 
+    #view-quarterly-tracker #qt-scroll-body {
+      -webkit-overflow-scrolling: touch;
+    }
+    #view-quarterly-tracker #qt-scroll-body > * {
+      flex-shrink: 0;
+    }
     #view-quarterly-tracker .qt-rail {
-      display: flex; align-items: center; gap: 7px; overflow-x: auto; scrollbar-width: none;
-      margin: 0 -14px; padding: 2px 14px;
+      display: flex; align-items: center; gap: 7px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+      margin: 0 -14px; padding: 2px 14px; flex-shrink: 0; min-height: 36px;
     }
     #view-quarterly-tracker .qt-rail::-webkit-scrollbar { display: none; }
 
