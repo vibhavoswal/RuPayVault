@@ -82,6 +82,12 @@ function isPlaceholderVoucherCode(code) {
   return /processing|revalidat/i.test(upper);
 }
 
+function matchesBookingIdStrict(rowBidUpper, targetBidUpper) {
+  if (!rowBidUpper || !targetBidUpper) return false;
+  if (!rowBidUpper.startsWith("RUPS-") || !targetBidUpper.startsWith("RUPS-")) return false;
+  return rowBidUpper === targetBidUpper || targetBidUpper.includes(rowBidUpper) || rowBidUpper.includes(targetBidUpper);
+}
+
 function isValidExtractedVoucherCode(rawVal) {
   const val = String(rawVal || "").trim();
   if (!val || !/[A-Za-z0-9]{2,}/.test(val)) return false;
@@ -1046,6 +1052,9 @@ function parseRupayVoucherEmail(msg) {
       }
     }
   }
+  if (payUrl) {
+    payUrl = payUrl.replace(/&amp;/gi, "&").trim();
+  }
 
   const isRevalMatch = /payment\s*link/i.test(subject) ||
                        /undergoing\s*validation.*re-validation/i.test(fullBody) ||
@@ -1110,14 +1119,17 @@ function parseRupayVoucherEmail(msg) {
     return "";
   };
 
+  const stripHtmlForText = (h) => String(h || "")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:td|th|tr|p|div|li|h[1-6])>/gi, "\n")
+    .replace(/<[^>]+>/g, " ");
+
+  let plainFromHtml = "";
   let rawVal = extractFirstValidCodeFromText(body);
   if (!rawVal && htmlBody) {
-    const plainFromHtml = htmlBody
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(?:td|th|tr|p|div|li|h[1-6])>/gi, "\n")
-      .replace(/<[^>]+>/g, " ");
+    plainFromHtml = stripHtmlForText(htmlBody);
     rawVal = extractFirstValidCodeFromText(plainFromHtml);
   }
 
@@ -1127,8 +1139,11 @@ function parseRupayVoucherEmail(msg) {
   }
 
   // 6. Binary Check: Is it a delay placeholder or a real code?
-  const isProcessing = /\bprocessing\b/i.test(rawVal) || /code will be sent within|within 24[-–]48\s*hours/i.test(body);
-  const isDelay = !rawVal || isProcessing || /will be sent|\bdelay\b|\bwithin\b|\bhrs\b|\bdays\b|\bpending\b|\bna\b|n\/a|\brevalidation\b/i.test(rawVal) || rawVal.toUpperCase().startsWith("RUPS");
+  const trimmedRaw = String(rawVal || "").trim();
+  const isExactPlaceholder = /^(?:PENDING(?:\s+REVALIDATION)?|PROCESSING|N\/A|NA|NONE|NULL|TBD|AWAITED)$/i.test(trimmedRaw);
+  const isDelayPhrase = /\s/.test(trimmedRaw) && /will be sent|\bdelay\b|\bwithin\b|\bhrs\b|\bdays\b|\bpending\b|\brevalidation\b/i.test(trimmedRaw);
+  const isProcessing = !trimmedRaw || /\bprocessing\b/i.test(trimmedRaw) || (!trimmedRaw && /code will be sent within|within 24[-–]48\s*hours/i.test(body));
+  const isDelay = !trimmedRaw || isExactPlaceholder || isDelayPhrase || isProcessing || trimmedRaw.toUpperCase().startsWith("RUPS");
   if (isDelay) {
     return {
       bookingId: bookingId,
@@ -1148,9 +1163,9 @@ function parseRupayVoucherEmail(msg) {
   let code = rawVal;
   let pin = "";
 
-  // Check Pattern A: "1001460106351200/pin:126601" or "1001460106351200 / PIN : 126601"
-  if (/\/pin\s*[:#-]?\s*\d+/i.test(code)) {
-    const m = code.match(/^(.*?)\/pin\s*[:#-]?\s*(\d{3,8})/i);
+  // Check Pattern A: "1001460106351200/pin:126601" or "1001460106351200 / PIN : *126601*"
+  if (/\/pin\s*[:#-]?\s*[*_~`'"\s]*\d+/i.test(code)) {
+    const m = code.match(/^(.*?)\/pin\s*[:#-]?\s*[*_~`'"\s]*(\d{3,8})/i);
     if (m) {
       code = m[1].replace(/^[*_~`\s'"]+|[*_~`\s'"]+$/g, "").trim();
       pin = m[2].trim();
@@ -1162,14 +1177,19 @@ function parseRupayVoucherEmail(msg) {
     code = parts[0].trim();
     pin = parts[1].trim();
   } 
-  // Check Separate Line or trailing inline: "PIN: 123456" or "Coupon PIN: 123456"
+  // Check Separate Line or trailing inline: "PIN: 123456" or "Coupon PIN: *123456*"
   else {
-    const inlinePinMatch = code.match(/^(.*?)(?:[\s/]+(?:Coupon|Card|Voucher)?\s*PIN\s*[:#-]?\s*(\d{3,8}))$/i);
+    const inlinePinMatch = code.match(/^(.*?)(?:[\s/]+(?:Coupon|Card|Voucher)?\s*PIN\s*[:#-]?\s*[*_~`'"\s]*(\d{3,8}))[*_~`'"\s]*$/i);
     if (inlinePinMatch) {
       code = inlinePinMatch[1].replace(/^[*_~`\s'"]+|[*_~`\s'"]+$/g, "").trim();
       pin = inlinePinMatch[2].trim();
     } else {
-      const pinMatch = body.match(/(?:Coupon|Card|Voucher)?\s*PIN\s*[:#-]+\s*(\d{3,8})\b/i);
+      const pinPat = /(?:Coupon|Card|Voucher)?\s*PIN\s*[:#-]+\s*[*_~`'"\s]*(\d{3,8})\b/i;
+      let pinMatch = body.match(pinPat);
+      if (!pinMatch && htmlBody) {
+        if (!plainFromHtml) plainFromHtml = stripHtmlForText(htmlBody);
+        pinMatch = plainFromHtml.match(pinPat);
+      }
       if (pinMatch) {
         pin = pinMatch[1].trim();
       }
@@ -1332,9 +1352,19 @@ function processRupayEmails() {
         console.warn("Could not load tombstones in processRupayEmails:", eTomb.message);
       }
 
-      // Label-based idempotent search: search for unread messages or threads not yet marked Ingested
+      // Search recent 48h RuPay threads regardless of read/Ingested label and dedup per message ID so Stage 1.5/2 replies in an already-Ingested thread are never missed even if opened early
       const ingestedLabel = getOrCreateIngestedLabel();
-      const query = 'newer_than:2d (is:unread OR -(label:Ingested)) (RUPS OR subject:RUPS OR from:rupay OR "rupay@truztee.com" OR "RuPay Select")';
+      const emailProps = PropertiesService.getScriptProperties();
+      let processedMsgIdArr = [];
+      try {
+        const rawProcessedIds = emailProps.getProperty("PROCESSED_GMAIL_MSG_IDS");
+        if (rawProcessedIds) processedMsgIdArr = JSON.parse(rawProcessedIds);
+      } catch (_) {}
+      if (!Array.isArray(processedMsgIdArr)) processedMsgIdArr = [];
+      const processedMsgIdSet = new Set(processedMsgIdArr);
+      let processedIdsDirty = false;
+
+      const query = 'newer_than:2d (RUPS OR subject:RUPS OR from:rupay OR "rupay@truztee.com" OR "RuPay Select")';
       let threads = [];
       let searchOk = true;
       try {
@@ -1377,15 +1407,29 @@ function processRupayEmails() {
           break;
         }
 
+        const msgId = (msg && typeof msg.getId === 'function') ? String(msg.getId() || '') : '';
+        if (msgId && processedMsgIdSet.has(msgId)) continue;
+        const markMsgProcessed = () => {
+          if (msgId && !processedMsgIdSet.has(msgId)) {
+            processedMsgIdSet.add(msgId);
+            processedMsgIdArr.push(msgId);
+            processedIdsDirty = true;
+          }
+        };
+
         const parsed = parseRupayVoucherEmail(msg);
         if (msg.isUnread && msg.isUnread()) {
           try { msg.markRead(); } catch (_) {}
         }
-        if (!parsed || parsed.brand === "ITC" || extractBrand(parsed.brand, "") === "ITC") continue;
+        if (!parsed || parsed.brand === "ITC" || extractBrand(parsed.brand, "") === "ITC") {
+          markMsgProcessed();
+          continue;
+        }
 
         // Ingestion Tombstone Guard: Never re-ingest dismissed or deleted bookings
         if (parsed.bookingId && tombstoneBids.has(parsed.bookingId.toUpperCase())) {
           console.log(`processRupayEmails: Skipping tombstoned booking ${parsed.bookingId}`);
+          markMsgProcessed();
           continue;
         }
 
@@ -1406,6 +1450,7 @@ function processRupayEmails() {
             payUrl: parsed.payUrl
           });
           if (didMutateReval) hasMutated = true;
+          markMsgProcessed();
         } else if (!parsed.isDelivered) {
           // ==========================================
           // STAGE 1: Acknowledgement Email
@@ -1429,6 +1474,7 @@ function processRupayEmails() {
               updateCooldownTab(ss, parsed.account);
             }
           }
+          markMsgProcessed();
         } else {
           // ==========================================
           // STAGE 2: Voucher Code Delivery Email
@@ -1447,6 +1493,7 @@ function processRupayEmails() {
           if (didFulfill) hasMutated = true;
           // Clean up revalidated register property upon delivery
           removeRevalidatedBookingFromProperties(parsed.bookingId);
+          markMsgProcessed();
         }
       }
 
@@ -1458,6 +1505,14 @@ function processRupayEmails() {
             console.warn("Could not apply Ingested label to thread:", eLabel.message);
           }
         }
+      }
+      if (processedIdsDirty) {
+        try {
+          if (processedMsgIdArr.length > 300) {
+            processedMsgIdArr = processedMsgIdArr.slice(-300);
+          }
+          emailProps.setProperty("PROCESSED_GMAIL_MSG_IDS", JSON.stringify(processedMsgIdArr));
+        } catch (_) {}
       }
       }
 
@@ -1753,23 +1808,35 @@ function recordPendingRevalidation(ss, data) {
 
       // Guard 1: If already ACTIVE with a real delivered code, do not revert!
       if (currentStatus === "ACTIVE" && currentCode !== "" && currentCode !== "PENDING" && currentCode !== "Pending revalidation" && !/processing/i.test(currentCode)) {
-        return;
+        return false;
       }
 
-      // STRICT INVARIANT: Update Code, Status & Payment Link, but NEVER overwrite initial ingested timestamp (Col 9)!
-      newSheet.getRange(i + 1, 2).setValue("'Pending revalidation");
-      newSheet.getRange(i + 1, 8).setValue("PENDING_REVALIDATION");
-      newSheet.getRange(i + 1, 10).setValue(true);
+      // STRICT INVARIANT: Update Code, Status & Payment Link only when actually changing, preserving dismissed state and Col 9 timestamp
       const urlToSave = data.payUrl || data.paymentUrl || "";
-      if (urlToSave) {
+      const existingPayUrl = String(newRows[i][11] || '').trim();
+      let changed = false;
+      if (currentCode !== "Pending revalidation") {
+        newSheet.getRange(i + 1, 2).setValue("'Pending revalidation");
+        changed = true;
+      }
+      if (currentStatus !== "PENDING_REVALIDATION") {
+        newSheet.getRange(i + 1, 8).setValue("PENDING_REVALIDATION");
+        if (newRows[i][9] !== false) {
+          newSheet.getRange(i + 1, 10).setValue(true);
+        }
+        changed = true;
+      }
+      if (urlToSave && existingPayUrl !== urlToSave) {
         newSheet.getRange(i + 1, 12).setValue(urlToSave);
+        changed = true;
       }
       // If Col 9 was empty or null, seed with initial ingested timestamp
       const existingTs = String(newRows[i][8] || '').trim();
       if (!existingTs) {
         newSheet.getRange(i + 1, 9).setValue(formatISTTimestamp(data.initialDate || data.receivedDate || new Date()));
+        changed = true;
       }
-      return true;
+      return changed;
     }
   }
 
@@ -3442,12 +3509,12 @@ function patchCacheAfterMutation(action, data, parsedRes, newVerInfo) {
     const rawRedeemed = readChunkedCacheRaw(cache, "CACHE_REDEEMED", pMap.CACHE_REDEEMED_META, prevVerVouchers);
     if (!raw || !rawRedeemed) return false;
 
-    const rawCodes = (data.codes || [])
-      .concat(data.bookingIds || [])
+    const rawCodes = (Array.isArray(data.codes) ? data.codes : (data.codes ? [data.codes] : []))
+      .concat(Array.isArray(data.bookingIds) ? data.bookingIds : (data.bookingIds ? [data.bookingIds] : []))
       .concat(data.code ? [data.code] : [])
       .concat(data.bookingId ? [data.bookingId] : []);
     const codesSet = new Set(
-      (Array.isArray(rawCodes) ? rawCodes : [rawCodes])
+      rawCodes
         .map(c => String(c || "").replace(/^'/, "").trim().toUpperCase())
         .filter(c => c && !isPlaceholderVoucherCode(c))
     );
@@ -6403,7 +6470,7 @@ function doGet(e) {
       break;
     }
 
-    if (allConverged) {
+    if (allConverged && !versionInfo.driveCheckSkipped) {
       storePartitionCaches(cache, finalVerInfo, {
         saveCore: (needCore || bypassCache) && cacheSafeCore,
         saveBanks: (needBanks || bypassCache) && cacheSafeBanks,
@@ -7731,6 +7798,7 @@ function doPost(e) {
       SpreadsheetApp.flush();
       return ContentService.createTextOutput(JSON.stringify({
         success: restored,
+        ...(restored ? {} : { error: "Card not found in Blocked Cards sheet." }),
         action: "UNBLOCK_CARD",
         cardNumber: targetCardNum
       })).setMimeType(ContentService.MimeType.JSON);
@@ -7810,9 +7878,11 @@ function doPost(e) {
         }
       }
 
+      const undoReplacedOk = oldRestored || newDeleted;
       SpreadsheetApp.flush();
       return ContentService.createTextOutput(JSON.stringify({
-        success: oldRestored || newDeleted,
+        success: undoReplacedOk,
+        ...(undoReplacedOk ? {} : { error: "Neither old blocked card nor replacement card could be located." }),
         action: "UNDO_BLOCK_AND_REPLACE_CARD",
         oldCardNumber: oldCardNum,
         newCardNumber: newCardNum,
@@ -7945,11 +8015,12 @@ function doPost(e) {
         }
       }
 
-      const bookingId = data.bookingId || brandName || ('MISC-' + Date.now().toString(36).toUpperCase());
+      const explicitBid = data.bookingId ? String(data.bookingId).replace(/^'/, '').trim() : '';
+      const bookingId = explicitBid || brandName || ('MISC-' + Date.now().toString(36).toUpperCase());
 
       if (existingRowIndex > 0) {
         // Update in-place
-        sheet.getRange(existingRowIndex, 1).setValue(brandName || bookingId);
+        sheet.getRange(existingRowIndex, 1).setValue(explicitBid || brandName || bookingId);
         sheet.getRange(existingRowIndex, 2).setValue("'" + voucherCode);
         sheet.getRange(existingRowIndex, 3).setValue(pin ? ("'" + pin) : "");
         sheet.getRange(existingRowIndex, 4).setValue(amount);
@@ -7960,7 +8031,7 @@ function doPost(e) {
       } else {
         // Append new row
         appendCleanDataRow(sheet, [
-          brandName || bookingId, // A: Booking ID / Reference / Sub-brand
+          explicitBid || brandName || bookingId, // A: Booking ID / Reference / Sub-brand
           "'" + voucherCode,      // B: Code
           pin ? ("'" + pin) : "", // C: PIN
           amount,                 // D: Value
@@ -8016,14 +8087,14 @@ function doPost(e) {
     // 7B. Tag Payment Card on Ingested Vouchers
     if (data.action === "TAG_CARD") {
       const cardTag = String(data.cardTag || data.card || "").trim();
-      const rawCodes = (data.codes || [])
-        .concat(data.bookingIds || [])
+      const rawCodes = (Array.isArray(data.codes) ? data.codes : (data.codes ? [data.codes] : []))
+        .concat(Array.isArray(data.bookingIds) ? data.bookingIds : (data.bookingIds ? [data.bookingIds] : []))
         .concat(data.code ? [data.code] : [])
         .concat(data.bookingId ? [data.bookingId] : []);
       const PLACEHOLDER_BACKEND = new Set(['PENDING', 'PROCESSING', 'PENDING REVALIDATION', 'PENDING_REVALIDATION', 'REVALIDATED', '-']);
       const codes = new Set(
-        (Array.isArray(rawCodes) ? rawCodes : [rawCodes])
-          .map(c => String(c).replace(/^'/, '').trim().toUpperCase())
+        rawCodes
+          .map(c => String(c || '').replace(/^'/, '').trim().toUpperCase())
           .filter(c => c && !PLACEHOLDER_BACKEND.has(c) && !/^processing$/i.test(c))
       );
       if (!cardTag || codes.size === 0) {
@@ -8620,7 +8691,7 @@ function doPost(e) {
           for (let i = nRows.length - 1; i >= 1; i--) {
             const rowBid = String(nRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
             const rowCode = String(nRows[i][1] || '').replace(/^'/, '').trim().toUpperCase();
-            const matchBid = targetBidUpper && (rowBid === targetBidUpper || (rowBid.startsWith("RUPS-") && targetBidUpper.includes(rowBid)) || (targetBidUpper.startsWith("RUPS-") && rowBid.includes(targetBidUpper)));
+            const matchBid = matchesBookingIdStrict(rowBid, targetBidUpper);
             const matchCode = !isPlaceholderVoucherCode(targetCodeUpper) && rowCode === targetCodeUpper;
             if (matchBid || matchCode) {
               finalBid = String(nRows[i][0] || finalBid);
@@ -8666,7 +8737,7 @@ function doPost(e) {
           for (let i = bRows.length - 1; i >= 1; i--) {
             const rowBid = String(bRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
             const rowCode = String(bRows[i][1] || '').replace(/^'/, '').trim().toUpperCase();
-            const matchBid = targetBidUpper && (rowBid === targetBidUpper || (rowBid.startsWith("RUPS-") && targetBidUpper.includes(rowBid)) || (targetBidUpper.startsWith("RUPS-") && rowBid.includes(targetBidUpper)));
+            const matchBid = matchesBookingIdStrict(rowBid, targetBidUpper);
             const matchCode = !isPlaceholderVoucherCode(targetCodeUpper) && rowCode === targetCodeUpper;
             if (matchBid || matchCode) {
               finalBid = String(bRows[i][0] || finalBid);
@@ -8695,7 +8766,7 @@ function doPost(e) {
             for (let i = bRows.length - 1; i >= 1; i--) {
               const rowBid = String(bRows[i][0] || '').replace(/^'/, '').trim().toUpperCase();
               const rowCode = String(bRows[i][1] || '').replace(/^'/, '').trim().toUpperCase();
-              const matchBid = targetBidUpper && (rowBid === targetBidUpper || (rowBid.startsWith("RUPS-") && targetBidUpper.includes(rowBid)) || (targetBidUpper.startsWith("RUPS-") && rowBid.includes(targetBidUpper)));
+              const matchBid = matchesBookingIdStrict(rowBid, targetBidUpper);
               const matchCode = !isPlaceholderVoucherCode(targetCodeUpper) && rowCode === targetCodeUpper;
               if (matchBid || matchCode) {
                 finalBid = String(bRows[i][0] || finalBid);
@@ -8897,7 +8968,7 @@ function doPost(e) {
           for (let i = 1; i < nVals.length; i++) {
             const bId = String(nVals[i][0] || '').replace(/^'/, '').trim().toUpperCase();
             const cd = String(nVals[i][1] || '').replace(/^'/, '').trim().toUpperCase();
-            const matchBid = cleanTargetBid && (bId === cleanTargetBid || (bId.startsWith("RUPS-") && cleanTargetBid.includes(bId)) || (cleanTargetBid.startsWith("RUPS-") && bId.includes(cleanTargetBid)));
+            const matchBid = matchesBookingIdStrict(bId, cleanTargetBid);
             const matchCode = !isPlaceholderVoucherCode(cleanTargetCode) && cd === cleanTargetCode;
             if (matchBid || matchCode) {
               unmarkedNewRow = i + 1;
@@ -8918,7 +8989,7 @@ function doPost(e) {
           for (let i = rVals.length - 1; i >= 1; i--) {
             const bId = String(rVals[i][1] || '').replace(/^'/, '').trim().toUpperCase();
             const cd = String(rVals[i][2] || '').replace(/^'/, '').trim().toUpperCase();
-            const matchBid = cleanTargetBid && (bId === cleanTargetBid || (bId.startsWith("RUPS-") && cleanTargetBid.includes(bId)) || (cleanTargetBid.startsWith("RUPS-") && bId.includes(cleanTargetBid)));
+            const matchBid = matchesBookingIdStrict(bId, cleanTargetBid);
             const matchCode = !isPlaceholderVoucherCode(cleanTargetCode) && cd === cleanTargetCode;
             if (matchBid || matchCode) {
               const origTab = String(rVals[i][10] || '').trim();
@@ -8947,7 +9018,7 @@ function doPost(e) {
                 for (let nr = 1; nr < nVals.length; nr++) {
                   const rowBid = String(nVals[nr][0] || '').replace(/^'/, '').trim().toUpperCase();
                   const rowCd = String(nVals[nr][1] || '').replace(/^'/, '').trim().toUpperCase();
-                  if ((targetBidNorm && rowBid === targetBidNorm) || (!isPlaceholderVoucherCode(targetCdNorm) && rowCd === targetCdNorm)) {
+                  if (matchesBookingIdStrict(rowBid, targetBidNorm) || (!isPlaceholderVoucherCode(targetCdNorm) && rowCd === targetCdNorm)) {
                     existingNewRow = nr + 1;
                     break;
                   }
@@ -8994,7 +9065,7 @@ function doPost(e) {
                   for (let br = 1; br < bVals.length; br++) {
                     const rowBid = String(bVals[br][0] || '').replace(/^'/, '').trim().toUpperCase();
                     const rowCd = String(bVals[br][1] || '').replace(/^'/, '').trim().toUpperCase();
-                    if ((targetBidNorm && rowBid === targetBidNorm) || (!isPlaceholderVoucherCode(targetCdNorm) && rowCd === targetCdNorm)) {
+                    if (matchesBookingIdStrict(rowBid, targetBidNorm) || (!isPlaceholderVoucherCode(targetCdNorm) && rowCd === targetCdNorm)) {
                       existingBrandRow = br + 1;
                       break;
                     }
@@ -9059,7 +9130,7 @@ function doPost(e) {
           const matchNumExact = targetNum && numCell === targetNum;
           const hasNumMismatch = !!(targetNum && numCell && numCell !== targetNum);
           const matchEmptyMeta = !targetBuyer && !buyerCell;
-          const matchBidInComm = cleanTargetBid && (combinedMeta.toUpperCase().includes(cleanTargetBid) || (targetBid && combinedMeta.includes(targetBid)));
+          const matchBidInComm = cleanTargetBid.startsWith("RUPS-") && (combinedMeta.toUpperCase().includes(cleanTargetBid) || (targetBid && combinedMeta.includes(targetBid)));
           const matchCodeInComm = !isPlaceholderVoucherCode(cleanTargetCode) && (combinedMeta.toUpperCase().includes(cleanTargetCode) || (targetCode && combinedMeta.includes(targetCode)));
           const matchDate = !targetDate || (targetDateMs > 0 && rowDateMs === targetDateMs) || rowDateFormatted === targetDate;
           const matchPriceAndDate = targetPrice > 0 && Math.abs(rowPrice - targetPrice) < 0.01 && matchDate;
