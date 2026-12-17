@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="en" class="dark" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Quarterly Tracker · Mobile Heatmap Prototype</title>
+  <style>
+    :root {
+      --bg-outer: #050507;
+      --bg-app: #0c0c0f;
+      --bg-surface: #141418;
+      --bg-elevated: #1c1c22;
+      --bg-subtle: #18181e;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text-main: #f4f4f5;
+      --text-sub: #a1a1aa;
+      --text-muted: #71717a;
+
+      --emerald: #0C8C46;
+      --emerald-bg: rgba(16, 185, 129, 0.16);
+      --emerald-border: rgba(16, 185, 129, 0.42);
+      --emerald-text: #34d399;
+
+      --rose-bg: rgba(244, 63, 94, 0.17);
+      --rose-border: rgba(244, 63, 94, 0.46);
+      --rose-text: #fb7185;
+
+      --amber-bg: rgba(245, 158, 11, 0.16);
+      --amber-border: rgba(245, 158, 11, 0.44);
+      --amber-text: #fbbf24;
+
+      --cyan-bg: rgba(6, 182, 212, 0.16);
+      --cyan-border: rgba(6, 182, 212, 0.42);
+      --cyan-text: #22d3ee;
+
+      --muted-bg: rgba(113, 113, 122, 0.14);
+      --muted-border: rgba(113, 113, 122, 0.28);
+      --glass: rgba(12, 12, 15, 0.88);
+    }
+
+    html.light {
+      --bg-outer: #e2e8f0;
+      --bg-app: #f4f6f9;
+      --bg-surface: #ffffff;
+      --bg-elevated: #ffffff;
+      --bg-subtle: #f1f5f9;
+      --border: rgba(15, 23, 42, 0.09);
+      --border-strong: rgba(15, 23, 42, 0.17);
+      --text-main: #0f172a;
+      --text-sub: #475569;
+      --text-muted: #64748b;
+
+      --emerald-bg: #dcfce7;
+      --emerald-border: #86efac;
+      --emerald-text: #047857;
+
+      --rose-bg: #ffe4e6;
+      --rose-border: #fda4af;
+      --rose-text: #be123c;
+
+      --amber-bg: #fef3c7;
+      --amber-border: #fcd34d;
+      --amber-text: #b45309;
+
+      --cyan-bg: #cffafe;
+      --cyan-border: #67e8f9;
+      --cyan-text: #0e7490;
+
+      --muted-bg: #e2e8f0;
+      --muted-border: #cbd5e1;
+      --glass: rgba(244, 246, 249, 0.9);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg-outer);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100dvh;
+    }
+    .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+    /* Mobile Phone Shell (full width <= 460px, phone-proportioned on desktop) */
+    .phone-frame {
+      width: 100%;
+      max-width: 430px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      background: var(--bg-app);
+      border-left: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow-x: clip;
+    }
+
+    /* Sticky Top Navigation */
+    .app-header {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .header-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .capsule {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--bg-surface); border: 1px solid var(--border-strong);
+      border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 800; color: var(--text-main);
+    }
+    .dot-live { width: 7px; height: 7px; border-radius: 999px; background: var(--emerald-text); }
+    .hdr-actions { display: flex; align-items: center; gap: 6px; }
+    .mini-btn {
+      border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-sub);
+      height: 30px; padding: 0 9px; border-radius: 9px; font-size: 11px; font-weight: 700;
+      display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+    }
+    .mini-btn.active { background: var(--emerald-bg); color: var(--emerald-text); border-color: var(--emerald-border); }
+
+    /* Simulated "Today" + Quarter Strip */
+    .period-strip { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .q-pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg-surface); border: 1px solid var(--border); padding: 3px; border-radius: 10px; flex: 1; }
+    .q-pill {
+      border: 0; background: transparent; color: var(--text-sub); padding: 5px 4px; border-radius: 7px;
+      font-size: 11px; font-weight: 700; cursor: pointer; text-align: center;
+    }
+    .q-pill.active { background: var(--emerald); color: #ffffff; }
+
+    .today-bar {
+      display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px;
+    }
+    .today-bar::-webkit-scrollbar { display: none; }
+    .sim-chip {
+      border: 1px solid var(--border); background: var(--bg-surface); color: var(--text-sub);
+      padding: 4px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px;
+    }
+    .sim-chip.active { background: var(--amber-bg); color: var(--amber-text); border-color: var(--amber-border); }
+
+    /* Summary Telemetry Strip */
+    .kpi-row {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px 12px 6px;
+    }
+    .kpi-box {
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: 11px; padding: 7px 8px;
+      display: flex; flex-direction: column; gap: 1px;
+    }
+    .kpi-k { font-size: 10px; font-weight: 700; color: var(--text-muted); }
+    .kpi-v { font-size: 16px; font-weight: 800; line-height: 1.15; }
+
+    /* Filter + Mode Bar */
+    .filter-strip {
+      padding: 6px 12px 8px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .row-flex { display: flex; align-items: center; gap: 6px; }
+    .search-wrap {
+      flex: 1; display: flex; align-items: center; gap: 6px;
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; padding: 0 9px; height: 32px;
+    }
+    .search-wrap input {
+      border: 0; background: transparent; color: var(--text-main); font-size: 12px; width: 100%; outline: none;
+    }
+    .sel-compact {
+      height: 32px; background: var(--bg-surface); border: 1px solid var(--border); color: var(--text-main);
+      border-radius: 10px; padding: 0 7px; font-size: 11px; font-weight: 700; outline: none;
+    }
+
+    /* Mobile Heatmap Matrix Container */
+    .heatmap-scroll {
+      flex: 1;
+      overflow-x: auto;
+      overflow-y: visible;
+      margin: 0 8px 80px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    table.m-heat {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      table-layout: fixed;
+    }
+    table.m-heat.expanded { width: max-content; min-width: 100%; table-layout: auto; }
+
+    table.m-heat th {
+      position: sticky; top: 0; z-index: 12;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border-strong);
+      padding: 7px 2px;
+      font-size: 10px; font-weight: 800; color: var(--text-sub);
+      text-align: center; vertical-align: middle; cursor: pointer; user-select: none;
+    }
+    table.m-heat th.sorted { background: var(--emerald-bg); color: var(--emerald-text); }
+    table.m-heat th:first-child {
+      position: sticky; left: 0; z-index: 18;
+      width: 132px; text-align: left; padding: 7px 8px;
+      border-right: 1px solid var(--border);
+      cursor: pointer;
+    }
+    table.m-heat.expanded th:first-child,
+    table.m-heat.expanded td:first-child { width: 134px; min-width: 134px; max-width: 134px; }
+
+    table.m-heat td {
+      padding: 5px 2px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+      text-align: center;
+    }
+    table.m-heat td:first-child {
+      position: sticky; left: 0; z-index: 6;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      text-align: left; padding: 7px 8px;
+    }
+    table.m-heat tr.is-flagged-row td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+    table.m-heat tr.is-pending-row td:first-child { box-shadow: inset 3px 0 0 #f43f5e; }
+    table.m-heat tr.is-done-row td:first-child { box-shadow: inset 3px 0 0 #10b981; }
+
+    .card-nm { font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card-meta { font-size: 9.5px; color: var(--text-muted); margin-top: 2px; display: flex; align-items: center; gap: 4px; }
+
+    /* Compact Heat Tile */
+    .tile {
+      width: 100%; border-radius: 8px; border: 1px solid transparent;
+      padding: 4px 2px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      transition: transform 0.1s;
+    }
+    .tile:active { transform: scale(0.94); }
+    .tile .t-per { font-size: 9.5px; font-weight: 800; line-height: 1.05; letter-spacing: 0.01em; }
+    .tile .t-st { font-size: 8.5px; font-weight: 700; opacity: 0.9; line-height: 1.05; }
+
+    table.m-heat.expanded td { padding: 6px 4px; }
+    table.m-heat.expanded .tile { min-width: 88px; padding: 6px 7px; flex-direction: row; gap: 4px; }
+    table.m-heat.expanded .tile .t-per { font-size: 10.5px; }
+    table.m-heat.expanded .tile .t-st { font-size: 10px; }
+
+    /* Semantic Tile Colors */
+    .c-pending { background: var(--rose-bg); border-color: var(--rose-border); color: var(--rose-text); }
+    .c-redeemed { background: var(--emerald-bg); border-color: var(--emerald-border); color: var(--emerald-text); }
+    .c-vault { background: var(--cyan-bg); border-color: var(--cyan-border); color: var(--cyan-text); }
+    .c-flag { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber-text); }
+    .c-muted { background: var(--muted-bg); border-color: var(--muted-border); color: var(--text-muted); opacity: 0.72; }
+    .c-na { background: transparent; border-color: transparent; color: var(--text-muted); opacity: 0.36; }
+
+    /* Sort Direction Pill */
+    .col-hd { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+    .col-cnt { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 999px; background: var(--rose-bg); color: var(--rose-text); }
+    .col-cnt.zero { background: var(--emerald-bg); color: var(--emerald-text); }
+
+    /* Legend Dock */
+    .legend-bar {
+      padding: 6px 12px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 10px; font-weight: 700;
+    }
+    .leg-item { display: inline-flex; align-items: center; gap: 4px; color: var(--text-sub); }
+    .leg-dot { width: 9px; height: 9px; border-radius: 3px; border: 1px solid transparent; }
+
+    /* iOS Bottom Sheet Inspector */
+    .sheet-backdrop {
+      position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(4px);
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet-panel {
+      width: 100%; max-width: 430px; max-height: 86dvh; overflow-y: auto;
+      background: var(--bg-surface); border-top: 1px solid var(--border-strong);
+      border-radius: 22px 22px 0 0; padding: 12px 16px 24px;
+      display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 -16px 40px rgba(0,0,0,0.45);
+    }
+    .drag-pill { width: 38px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 0 auto 2px; }
+    .card-box { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 12px; padding: 11px; font-size: 12px; }
+    .inp-label { display: block; font-size: 10.5px; font-weight: 700; color: var(--text-sub); margin-bottom: 4px; }
+    .inp-box {
+      width: 100%; border: 1px solid var(--border-strong); background: var(--bg-app); color: var(--text-main);
+      border-radius: 10px; padding: 8px 10px; font-size: 12.5px; outline: none;
+    }
+    .inp-box:focus { border-color: var(--emerald); }
+    .btn-solid {
+      border: 0; background: var(--emerald); color: #ffffff; border-radius: 11px;
+      padding: 10px 12px; font-size: 12px; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-outline {
+      border: 1px solid var(--border-strong); background: var(--bg-subtle); color: var(--text-main); border-radius: 11px;
+      padding: 9px 11px; font-size: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+
+    /* Floating Undo Pill */
+    .undo-toast {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 80;
+      width: calc(100% - 24px); max-width: 406px;
+      background: var(--bg-elevated); border: 1px solid var(--emerald-border); border-radius: 12px;
+      padding: 9px 12px; display: none; align-items: center; justify-content: space-between; gap: 8px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45); font-size: 12px; font-weight: 700;
+    }
+    .undo-toast.open { display: flex; }
+
+    .svg-16 { width: 16px; height: 16px; flex-shrink: 0; }
+    .svg-14 { width: 14px; height: 14px; flex-shrink: 0; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <!-- Sticky Header -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="capsule">
+          <span class="dot-live"></span>
+          <span>Quarterly Tracker</span>
+        </div>
+        <div class="hdr-actions">
+          <button id="btn-cols" class="mini-btn" onclick="toggleAllColumns()" title="Toggle 5 Core vs 13 All Benefits">
+            <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h4v14H4zm6 0h4v14h-4zm6 0h4v14h-4z"/></svg>
+            <span id="lbl-cols">5 Core</span>
+          </button>
+          <button id="btn-density" class="mini-btn" onclick="toggleExpandedGrid()" title="Toggle Compact Fit vs Label Scroll">
+            <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3v18h18V3H3zm8 16H5v-6h6v6zm0-8H5V5h6v6zm8 8h-6v-6h6v6zm0-8h-6V5h6v6z"/></svg>
+            <span id="lbl-density">Fit</span>
+          </button>
+          <button id="btn-reveal" class="mini-btn" onclick="toggleReveal()">
+            <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/></svg>
+          </button>
+          <button class="mini-btn" onclick="toggleTheme()" aria-label="Toggle theme">
+            <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quarter Selector -->
+      <div class="period-strip">
+        <div class="q-pills" role="tablist" aria-label="Select Quarter 2026">
+          <button class="q-pill" data-q="Q1" onclick="setQuarter('Q1')">Q1 · J-M</button>
+          <button class="q-pill" data-q="Q2" onclick="setQuarter('Q2')">Q2 · A-J</button>
+          <button class="q-pill" data-q="Q3" onclick="setQuarter('Q3')">Q3 · J-S</button>
+          <button class="q-pill active" data-q="Q4" onclick="setQuarter('Q4')">Q4 · O-D</button>
+        </div>
+        <button class="mini-btn" onclick="resetDemo()" title="Reset demo changes">Reset</button>
+      </div>
+
+      <!-- Simulated Current Date Bar (to preview open Q2/H1 Pending vs Q1/H1 Redeemed) -->
+      <div class="today-bar" aria-label="Simulate today's date">
+        <span style="font-size:10px; font-weight:800; color:var(--text-muted); white-space:nowrap;">TODAY:</span>
+        <button class="sim-chip" data-today="2026-02-15" onclick="setSimToday('2026-02-15')">Feb 15 (Q1/H1 Open)</button>
+        <button class="sim-chip" data-today="2026-05-15" onclick="setSimToday('2026-05-15')">May 15 (Q2/H1 Open)</button>
+        <button class="sim-chip active" data-today="2026-12-18" onclick="setSimToday('2026-12-18')">Dec 18 (Q4/H2 Live)</button>
+      </div>
+    </header>
+
+    <!-- KPI Telemetry Strip -->
+    <section class="kpi-row" id="kpi-row"></section>
+
+    <!-- Legend -->
+    <div class="legend-bar">
+      <span class="leg-item"><span class="leg-dot c-pending"></span>Open Pending</span>
+      <span class="leg-item"><span class="leg-dot c-redeemed"></span>Period Redeemed</span>
+      <span class="leg-item"><span class="leg-dot c-flag"></span>Audit Flag</span>
+      <span class="leg-item"><span class="leg-dot c-vault"></span>In Vault</span>
+      <span class="leg-item"><span class="leg-dot c-muted"></span>Closed / Missed</span>
+    </div>
+
+    <!-- Search + Filters -->
+    <section class="filter-strip">
+      <div class="row-flex">
+        <div class="search-wrap">
+          <svg aria-hidden="true" class="svg-14" style="color:var(--text-muted);" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input id="search-inp" type="search" placeholder="Card, last 4, bank, comment..." oninput="setSearch(this.value)">
+        </div>
+        <select class="sel-compact" id="bank-sel" onchange="setBankFilter(this.value)">
+          <option value="all">All</option>
+          <option value="PNB">PNB</option>
+          <option value="BoB">BoB</option>
+          <option value="Canara">Canara</option>
+          <option value="Union">Union</option>
+          <option value="Jana">Jana</option>
+        </select>
+        <select class="sel-compact" id="status-sel" onchange="setStatusFilter(this.value)">
+          <option value="all">All Status</option>
+          <option value="pending">Pending Only</option>
+          <option value="flagged">Audit Flags</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Mobile Heatmap Matrix -->
+    <section class="heatmap-scroll" id="heatmap-wrap"></section>
+  </div>
+
+  <!-- iOS Bottom Sheet Cell Inspector -->
+  <div class="sheet-backdrop" id="sheet-bg" onclick="if(event.target===this) closeSheet()">
+    <div class="sheet-panel" id="sheet-body"></div>
+  </div>
+
+  <!-- Undo Toast -->
+  <div class="undo-toast" id="undo-toast">
+    <span id="undo-msg" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Updated</span>
+    <button class="mini-btn active" onclick="undoLast()">
+      <svg aria-hidden="true" class="svg-14" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"/></svg>
+      <span>Undo</span>
+    </button>
+  </div>
+
+  <script>
+    // Cadence Definitions per Benefit (matching MATRIX_RULES + PNB Select 652512 BIN support)
+    const ALL_BENEFITS = [
+      { id: 'Cult_Elite_1M',    short: 'CultE',  name: 'Cult.fit Elite 1M',       core: true },
+      { id: 'Cult_Live_90D',    short: 'CultL',  name: 'Cult.fit Live 90D',       core: true },
+      { id: 'Health_Thyrocare', short: 'Thyro',  name: 'Thyrocare Health',        core: true },
+      { id: 'Spa_Lakme',        short: 'Spa',    name: 'Lakme / Four Fountains',  core: true },
+      { id: 'Uber',             short: 'Uber',   name: 'Uber Rs.100',             core: true },
+      { id: 'Amazon_Prime',     short: 'Prime',  name: 'Amazon Prime',            core: false },
+      { id: 'Myntra',           short: 'Myntra', name: 'Myntra Rs.500',           core: false },
+      { id: 'Decathlon',        short: 'Decath', name: 'Decathlon Rs.500',        core: false },
+      { id: 'Reliance_Digital', short: 'RelDig', name: 'Reliance Digital Rs.500', core: false },
+      { id: 'BigBasket',        short: 'BigBsk', name: 'BigBasket Rs.250',        core: false },
+      { id: 'Apollo_Pharmacy',  short: 'Apollo', name: 'Apollo Pharmacy Rs.250',  core: false },
+      { id: 'Kalyan_Jewellers', short: 'Kalyan', name: 'Kalyan Jewellers Rs.2k',  core: false },
+      { id: 'TaxSpanner',       short: 'TaxSpn', name: 'TaxSpanner Rs.2,950',     core: false }
+    ];
+
+    function resolveTier(card) {
+      const bin = String(card.cardNumber || '').slice(0, 6);
+      if (card.cardType === 'CC') {
+        return card.bank === 'Canara' ? 'canara_cc' : 'pnb_cc';
+      }
+      if (card.bank === 'PNB') {
+        if (bin === '652512' || /select/i.test(card.name)) return 'pnb_select_dc';
+        return 'pnb_imp';
+      }
+      if (card.bank === 'Union') return 'union';
+      if (card.bank === 'Jana') return 'jana';
+      if (card.bank === 'BoB') return 'bob';
+      return 'canara_dc';
+    }
+
+    function getCadence(tier, benefitId) {
+      // Returns 'Q' (Quarterly), 'H' (Half-Yearly), 'Y' (Yearly/Annual), or null (Not Applicable)
+      const standardQ = ['Cult_Live_90D', 'Cult_Elite_1M', 'Spa_Lakme', 'Health_Thyrocare', 'Uber'];
+      if (tier === 'pnb_imp') {
+        if (['Cult_Live_90D', 'Myntra', 'Decathlon', 'Reliance_Digital', 'BigBasket', 'Apollo_Pharmacy'].includes(benefitId)) return 'Q';
+        if (['Spa_Lakme', 'Kalyan_Jewellers'].includes(benefitId)) return 'H';
+        if (['Health_Thyrocare', 'Amazon_Prime', 'TaxSpanner'].includes(benefitId)) return 'Y';
+        return null;
+      }
+      if (tier === 'pnb_cc') {
+        if (benefitId === 'Uber') return 'Q';
+        if (['Cult_Live_90D', 'Cult_Elite_1M', 'Spa_Lakme', 'Health_Thyrocare'].includes(benefitId)) return 'Y';
+        return null;
+      }
+      if (tier === 'canara_cc') {
+        if (['Spa_Lakme', 'Health_Thyrocare'].includes(benefitId)) return 'Y';
+        return null;
+      }
+      // pnb_select_dc, union, jana, bob, canara_dc
+      if (standardQ.includes(benefitId)) return 'Q';
+      if (benefitId === 'Amazon_Prime') return 'Y';
+      return null;
+    }
+
+    // Seed Events: live Q4 snapshot + realistic Q1/H1/H2 demonstration records so Q1/Q2/H1/H2 transitions work live
+    const SEED_CARDS = [
+      { id: 'cc-pnb-0074', bank: 'PNB', cardType: 'CC', name: 'PnB RuPay Select', cardNumber: '6528590001670074', expiry: '10/31', cvv: '324', comment: 'cult pending', status: 'ACTIVE', flag: 'Mismatch: note says cult pending vs 02/11 Income',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 | g/Rosalia Longjam | Rs.1,200 (Note says cult pending)', flag: true },
+          { benefit: 'Cult_Live_90D', date: '2026-11-02', kind: 'redeemed', detail: 'Sheet: Redeemed', flag: true },
+          { benefit: 'Health_Thyrocare', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-09-12', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-02-10', kind: 'redeemed', detail: 'Q1 Claimed' },
+          { benefit: 'Uber', date: '2026-10-14', kind: 'redeemed', detail: 'Q4 Claimed' }
+        ] },
+      { id: 'cc-pnb-0165', bank: 'PNB', cardType: 'CC', name: 'Sanjay Add On', cardNumber: '6528590001670165', expiry: '10/31', cvv: '300', comment: 'cult pending', status: 'ACTIVE', flag: 'Mismatch: note says cult pending vs 02/11 Income',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 | g/Ravi Dattani | Rs.1,000', flag: true },
+          { benefit: 'Cult_Live_90D', date: '2026-11-02', kind: 'redeemed', detail: 'Sheet: Redeemed', flag: true },
+          { benefit: 'Health_Thyrocare', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-10-18', kind: 'redeemed', detail: 'Q4 Claimed' }
+        ] },
+      { id: 'cc-pnb-0173', bank: 'PNB', cardType: 'CC', name: 'Aruna Add On', cardNumber: '6528590001670173', expiry: '10/31', cvv: '639', comment: 'cult pending', status: 'ACTIVE', flag: 'Mismatch: note says cult pending vs 02/11 Income',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-02', kind: 'redeemed', detail: 'Income 02/11/26 | g/Vivek Moar | Rs.1,200', flag: true },
+          { benefit: 'Cult_Live_90D', date: '2026-11-02', kind: 'redeemed', detail: 'Sheet: Redeemed', flag: true },
+          { benefit: 'Health_Thyrocare', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-10-18', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-10-18', kind: 'redeemed', detail: 'Q4 Claimed' }
+        ] },
+      { id: 'cc-canara-3042', bank: 'Canara', cardType: 'CC', name: 'Canara Select CC', cardNumber: '6530200329593042', expiry: '10/30', cvv: '870', comment: 'All done', status: 'ACTIVE',
+        events: [
+          { benefit: 'Health_Thyrocare', date: '2026-10-12', kind: 'redeemed', detail: 'Sheet: Redeemed (2026 Annual)' },
+          { benefit: 'Spa_Lakme', date: '2026-08-05', kind: 'redeemed', detail: 'Sheet: Redeemed (2026 Annual)' }
+        ] },
+
+      // PNB Imperial #1-#10 & Select #1-#5 (Imperial Q1 Spa claimed -> shows H1 Redeemed across Q1/Q2, H2 Pending in Q3/Q4 until claimed)
+      { id: 'dc-pnb-4838', bank: 'PNB', cardType: 'DC', name: 'Imperial #1 (6650)', cardNumber: '6524971000894838', expiry: '11/33', cvv: '152', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-02-20', kind: 'redeemed', detail: 'Q1 Spa claimed (covers H1)' }, { benefit: 'Spa_Lakme', date: '2026-10-20', kind: 'redeemed', detail: 'Q4 Spa claimed (covers H2)' }] },
+      { id: 'dc-pnb-3948', bank: 'PNB', cardType: 'DC', name: 'Imperial #2 (6650)', cardNumber: '6524971000883948', expiry: '10/33', cvv: '318', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-03-04', kind: 'redeemed', detail: 'Q1 Spa claimed (H1 Redeemed)' }] },
+      { id: 'dc-pnb-5145', bank: 'PNB', cardType: 'DC', name: 'Select #1 (6650)', cardNumber: '6525128001065145', expiry: '11/33', cvv: '565', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-12', kind: 'redeemed', detail: 'Q4 done' }, { benefit: 'Uber', date: '2026-10-12', kind: 'redeemed', detail: 'Q4 done' }] },
+      { id: 'dc-pnb-4846', bank: 'PNB', cardType: 'DC', name: 'Imperial #3 (7482)', cardNumber: '6524971000894846', expiry: '11/33', cvv: '941', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-18', kind: 'redeemed', detail: 'H2 done' }] },
+      { id: 'dc-pnb-3955', bank: 'PNB', cardType: 'DC', name: 'Imperial #4 (7482)', cardNumber: '6524971000883955', expiry: '10/33', cvv: '547', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-18', kind: 'redeemed', detail: 'H2 done' }] },
+      { id: 'dc-pnb-7081', bank: 'PNB', cardType: 'DC', name: 'Imperial #5 (7482)', cardNumber: '6524971000867081', expiry: '10/33', cvv: '165', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-02-11', kind: 'redeemed', detail: 'Q1 H1 done' }] },
+      { id: 'dc-pnb-4853', bank: 'PNB', cardType: 'DC', name: 'Imperial #6 (8499)', cardNumber: '6524971000894853', expiry: '11/33', cvv: '011', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-22', kind: 'redeemed', detail: 'H2 done' }] },
+      { id: 'dc-pnb-3963', bank: 'PNB', cardType: 'DC', name: 'Imperial #7 (8499)', cardNumber: '6524971000883963', expiry: '10/33', cvv: '566', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-03-09', kind: 'redeemed', detail: 'Q1 H1 done' }] },
+      { id: 'dc-pnb-7099', bank: 'PNB', cardType: 'DC', name: 'Imperial #8 (8499)', cardNumber: '6524971000867099', expiry: '10/33', cvv: '316', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-22', kind: 'redeemed', detail: 'H2 done' }] },
+      { id: 'dc-pnb-0491', bank: 'PNB', cardType: 'DC', name: 'Imperial #9 (6937)', cardNumber: '6524971000930491', expiry: '12/33', cvv: '656', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-25', kind: 'redeemed', detail: 'H2 done' }] },
+      { id: 'dc-pnb-7752', bank: 'PNB', cardType: 'DC', name: 'Select #2 (6937)', cardNumber: '6525128001067752', expiry: '11/33', cvv: '681', comment: 'cult done', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-25', kind: 'redeemed', detail: 'Staging RUPS-52909095 + Income 25/11 g/Ishan Arya Rs.1,200' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-25', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Spa_Lakme', date: '2026-11-10', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Uber', date: '2026-11-10', kind: 'redeemed', detail: 'Q4 done' }
+        ] },
+      { id: 'dc-pnb-sel3', bank: 'PNB', cardType: 'DC', name: 'Select #3 (6937)', cardNumber: '', expiry: '', cvv: '', comment: 'Missing card #', status: 'ACTIVE', flag: 'Missing 16-digit card number',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-12', kind: 'redeemed', detail: 'Q4 done' }, { benefit: 'Uber', date: '2026-10-12', kind: 'redeemed', detail: 'Q4 done' }] },
+      { id: 'dc-pnb-0483', bank: 'PNB', cardType: 'DC', name: 'Imperial #10 (6919)', cardNumber: '6524971000930483', expiry: '12/33', cvv: '515', comment: '', status: 'ACTIVE',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-25', kind: 'redeemed', detail: 'H2 done' }] },
+      { id: 'dc-pnb-7745', bank: 'PNB', cardType: 'DC', name: 'Select #4 (6919)', cardNumber: '6525128001067745', expiry: '11/33', cvv: '686', comment: 'cult done', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-27', kind: 'redeemed', detail: 'Income 27/11 | g/Nikhil Bansal | Rs.1,200 (khawahisharora1997)' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-27', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Spa_Lakme', date: '2026-11-10', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Uber', date: '2026-11-10', kind: 'redeemed', detail: 'Q4 done' }
+        ] },
+      { id: 'dc-pnb-sel5', bank: 'PNB', cardType: 'DC', name: 'Select #5 (6919)', cardNumber: '', expiry: '', cvv: '', comment: 'Missing card #', status: 'ACTIVE', flag: 'Missing 16-digit card number',
+        events: [{ benefit: 'Spa_Lakme', date: '2026-10-12', kind: 'redeemed', detail: 'Q4 done' }, { benefit: 'Uber', date: '2026-10-12', kind: 'redeemed', detail: 'Q4 done' }] },
+
+      // Jana
+      { id: 'dc-jana-7267', bank: 'Jana', cardType: 'DC', name: 'Jana SFB DC', cardNumber: '6525200005647267', expiry: '09/32', cvv: '122', comment: 'Prashant Singh / lakshaysharma2067', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-16', kind: 'redeemed', detail: 'Income 16/11 | g/Prashant Singh | Rs.1,200' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-11-10', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-11-10', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-11-10', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Amazon_Prime', date: '2026-03-14', kind: 'redeemed', detail: '2026 Annual Claimed' }
+        ] },
+
+      // BoB
+      { id: 'dc-bob-5465', bank: 'BoB', cardType: 'DC', name: 'BoB Vibhav DC', cardNumber: '6525050500835465', expiry: '09/30', cvv: '576', comment: 'cult done', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-27', kind: 'redeemed', detail: 'Income 27/11 | g/kaurpraz | Rs.900' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-27', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Amazon_Prime', date: '2026-01-19', kind: 'redeemed', detail: '2026 Annual Claimed' }
+        ] },
+      { id: 'dc-bob-8674', bank: 'BoB', cardType: 'DC', name: 'BoB Sanjay DC', cardNumber: '6525050500848674', expiry: '10/30', cvv: '745', comment: 'cult done', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-22', kind: 'redeemed', detail: 'Redeemed RUPS-713AEA76 + Income g/Ravi Prakash Rs.1,200' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-22', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-11-05', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Amazon_Prime', date: '2026-02-04', kind: 'redeemed', detail: '2026 Annual Claimed' }
+        ] },
+      { id: 'dc-bob-8064', bank: 'BoB', cardType: 'DC', name: 'BoB Aruna DC', cardNumber: '6525050500828064', expiry: '09/30', cvv: '780', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows (check Oct untagged)',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed | 0 tagged rows (Audit)', flag: true },
+          { benefit: 'Cult_Live_90D', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' }
+        ] },
+      { id: 'dc-bob-8080', bank: 'BoB', cardType: 'DC', name: 'BoB Smiti DC', cardNumber: '6525050500828080', expiry: '09/30', cvv: '530', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows (check Oct untagged)',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed | 0 tagged rows (Audit)', flag: true },
+          { benefit: 'Cult_Live_90D', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' }
+        ] },
+      { id: 'dc-bob-8072', bank: 'BoB', cardType: 'DC', name: 'BoB Shakuntala DC', cardNumber: '6525050500828072', expiry: '09/30', cvv: '342', comment: '', status: 'ACTIVE', flag: 'Sheet Redeemed; 0 tagged Cult rows (check Oct untagged)',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed | 0 tagged rows (Audit)', flag: true },
+          { benefit: 'Cult_Live_90D', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-10-15', kind: 'redeemed', detail: 'Sheet: Redeemed' }
+        ] },
+
+      // Canara DCs
+      { id: 'dc-canara-6577', bank: 'Canara', cardType: 'DC', name: 'Canara (31st Oct)', cardNumber: '6525500603116577', expiry: '10/33', cvv: '613', comment: 'ayuesh goel', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-05', kind: 'redeemed', detail: 'Income 05/11 | g/Ayuesh Goel | Rs.1,200' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-05', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Health_Thyrocare', date: '2026-11-05', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Spa_Lakme', date: '2026-11-05', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Uber', date: '2026-11-05', kind: 'redeemed', detail: 'Q4 done' }
+        ] },
+      { id: 'dc-canara-7180', bank: 'Canara', cardType: 'DC', name: 'Canara Crest [Block]', cardNumber: '6525500601367180', expiry: '11/30', cvv: '912', comment: 'block this / kartikeya', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-04', kind: 'redeemed', detail: 'Income 04/11 | g/Kartikeya Pandey | Rs.1,000' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-04', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-11-04', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-11-04', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-11-04', kind: 'redeemed', detail: 'Sheet: Redeemed' }
+        ] },
+      { id: 'dc-canara-4407', bank: 'Canara', cardType: 'DC', name: 'Canara Crest (13 Nov)', cardNumber: '6525500602704407', expiry: '03/31', cvv: '540', comment: 'cultbuyer1 / ayaan', status: 'ACTIVE', flag: 'Untagged Income candidate: 15/11 Abhijeet Kulkarni (ayaanshekhawat)',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-13', kind: 'redeemed', detail: 'Match candidate: 15/11 Abhijeet Kulkarni (ayaanshekhawat)', flag: true },
+          { benefit: 'Cult_Live_90D', date: '2026-11-13', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-11-13', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-11-13', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-11-13', kind: 'redeemed', detail: 'Sheet: Redeemed' }
+        ] },
+      { id: 'dc-canara-7078', bank: 'Canara', cardType: 'DC', name: 'Canara Crest (16 Oct)', cardNumber: '6525500602147078', expiry: '10/33', cvv: '974', comment: 'g/brijesh / jaymalhortra', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-16', kind: 'redeemed', detail: 'Income 16/11 | g/Brijesh | Rs.1,200 (jaymalhotra2067)' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Health_Thyrocare', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Spa_Lakme', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' },
+          { benefit: 'Uber', date: '2026-11-16', kind: 'redeemed', detail: 'Sheet: Redeemed' }
+        ] },
+      { id: 'dc-canara-6523', bank: 'Canara', cardType: 'DC', name: 'Canara RS (New)', cardNumber: '6525500603166523', expiry: '12/33', cvv: '869', comment: 'cult done', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-12-14', kind: 'vault', detail: 'Active Vault CLTE1MCMGGFN26F6DZ2R + Income g/mudreka Rs.1,000' },
+          { benefit: 'Cult_Live_90D', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Health_Thyrocare', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Spa_Lakme', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Uber', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' }
+        ] },
+
+      // Union DCs
+      { id: 'dc-union-1546', bank: 'Union', cardType: 'DC', name: 'Union Emperio (>dead)', cardNumber: '6524110100091546', expiry: '11/33', cvv: '000', comment: 'not working', status: 'BLOCKED', events: [] },
+      { id: 'dc-union-1496', bank: 'Union', cardType: 'DC', name: 'Union Sanjay', cardNumber: '6524110100091496', expiry: '11/33', cvv: '633', comment: 'cult done', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-11-30', kind: 'redeemed', detail: 'Staging RUPS-D39E7936 + Income 30/11 g/lakshaykalra Rs.1,200' },
+          { benefit: 'Cult_Live_90D', date: '2026-11-30', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Spa_Lakme', date: '2026-11-15', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Uber', date: '2026-11-15', kind: 'redeemed', detail: 'Q4 done' }
+        ] },
+      { id: 'dc-union-1512', bank: 'Union', cardType: 'DC', name: 'Union Aruna', cardNumber: '6524110100091512', expiry: '11/33', cvv: '212', comment: 'cult done', status: 'ACTIVE', flag: 'Comment says cult done; 0 tagged rows in Vault/Income',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-10-15', kind: 'redeemed', detail: 'Comment says cult done; 0 tagged rows (Audit)', flag: true },
+          { benefit: 'Cult_Live_90D', date: '2026-10-15', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Health_Thyrocare', date: '2026-10-15', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Spa_Lakme', date: '2026-10-15', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Uber', date: '2026-10-15', kind: 'redeemed', detail: 'Q4 done' }
+        ] },
+      { id: 'dc-union-1934', bank: 'Union', cardType: 'DC', name: 'Union Shakuntala', cardNumber: '6524110100091934', expiry: '12/33', cvv: '331', comment: 'cult done', status: 'ACTIVE',
+        events: [
+          { benefit: 'Cult_Elite_1M', date: '2026-12-14', kind: 'vault', detail: 'Active Vault CLTE1MCMGGFN26U6EJ1K + Income 14/12 g/sshahbaz Rs.1,000' },
+          { benefit: 'Cult_Live_90D', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Health_Thyrocare', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Spa_Lakme', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' },
+          { benefit: 'Uber', date: '2026-12-14', kind: 'redeemed', detail: 'Q4 done' }
+        ] }
+    ];
+
+    const STORE_KEY = 'rupay_mobile_heatmap_v1';
+    let st = loadState();
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && Array.isArray(p.cards) && p.cards.length === SEED_CARDS.length) return p;
+        }
+      } catch (_) {}
+      return {
+        quarter: 'Q4',
+        simToday: '2026-12-18',
+        sortCol: 'Cult_Elite_1M',
+        showAllCols: false,
+        expanded: false,
+        reveal: false,
+        dark: true,
+        search: '',
+        bank: 'all',
+        statusFilter: 'all',
+        cards: JSON.parse(JSON.stringify(SEED_CARDS)),
+        undoStack: []
+      };
+    }
+    function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(st)); } catch (_) {} }
+    function resetDemo() {
+      localStorage.removeItem(STORE_KEY);
+      const dk = st.dark;
+      st = loadState();
+      st.dark = dk;
+      saveState();
+      renderAll();
+    }
+
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // Period Window Engine: evaluates Q1/Q2/Q3/Q4 vs H1/H2 vs Annual against simToday
+    function getWindowBounds(quarter, cadence) {
+      const y = 2026;
+      if (cadence === 'Q') {
+        const idx = { Q1: 0, Q2: 3, Q3: 6, Q4: 9 }[quarter];
+        return {
+          label: quarter,
+          start: `${y}-${String(idx + 1).padStart(2, '0')}-01`,
+          end: `${y}-${String(idx + 3).padStart(2, '0')}-31`
+        };
+      }
+      if (cadence === 'H') {
+        const isH1 = (quarter === 'Q1' || quarter === 'Q2');
+        return isH1
+          ? { label: 'H1', start: `${y}-01-01`, end: `${y}-06-30` }
+          : { label: 'H2', start: `${y}-07-01`, end: `${y}-12-31` };
+      }
+      return { label: '2026', start: `${y}-01-01`, end: `${y}-12-31` };
+    }
+
+    function evaluateCell(card, benefitId) {
+      if (card.status === 'BLOCKED' || /not working/i.test(card.comment)) {
+        return { cls: 'c-na', priority: 5, period: '--', statusText: 'Dead', badge: 'Not Working', detail: card.comment || 'Blocked card', cadence: null };
+      }
+      const tier = resolveTier(card);
+      const cadence = getCadence(tier, benefitId);
+      if (!cadence) {
+        return { cls: 'c-na', priority: 5, period: '--', statusText: 'N/A', badge: 'Not Applicable', detail: 'Not offered on this card BIN/tier', cadence: null };
+      }
+
+      const win = getWindowBounds(st.quarter, cadence);
+      const ev = (card.events || []).find(e => e.benefit === benefitId && e.date >= win.start && e.date <= win.end);
+
+      if (ev) {
+        if (ev.flag) {
+          return { cls: 'c-flag', priority: 1, period: win.label, statusText: 'Audit', badge: `${win.label} Audit Flag`, detail: ev.detail, cadence, win };
+        }
+        if (ev.kind === 'vault') {
+          return { cls: 'c-vault', priority: 2, period: win.label, statusText: 'Vault', badge: `${win.label} In Vault`, detail: ev.detail, cadence, win };
+        }
+        return { cls: 'c-redeemed', priority: 3, period: win.label, statusText: 'Redm', badge: `${win.label} Redeemed`, detail: ev.detail, cadence, win };
+      }
+
+      if (!card.cardNumber && benefitId === 'Cult_Elite_1M') {
+        return { cls: 'c-flag', priority: 1, period: win.label, statusText: 'No #', badge: `${win.label} Missing #`, detail: 'Card number missing in master list', cadence, win };
+      }
+
+      // Compare window against today's simulated date
+      if (st.simToday >= win.start && st.simToday <= win.end) {
+        return { cls: 'c-pending', priority: 0, period: win.label, statusText: 'Pend', badge: `${win.label} Pending`, detail: `Open redemption window (${win.start} to ${win.end})`, cadence, win };
+      }
+      if (st.simToday > win.end) {
+        return { cls: 'c-muted', priority: 4, period: win.label, statusText: 'Miss', badge: `${win.label} Missed`, detail: `Window closed on ${win.end} without recorded redemption`, cadence, win };
+      }
+      return { cls: 'c-muted', priority: 4, period: win.label, statusText: 'Soon', badge: `${win.label} Upcoming`, detail: `Opens ${win.start}`, cadence, win };
+    }
+
+    function setQuarter(q) {
+      st.quarter = q;
+      // If user picks Q1/Q2/Q4 from TODAY bar perspective, keep simToday unchanged so they can compare Missed vs Open vs Upcoming!
+      saveState(); renderAll();
+    }
+    function setSimToday(d) {
+      st.simToday = d;
+      if (d <= '2026-03-31') st.quarter = 'Q1';
+      else if (d <= '2026-06-30') st.quarter = 'Q2';
+      else if (d <= '2026-09-30') st.quarter = 'Q3';
+      else st.quarter = 'Q4';
+      saveState(); renderAll();
+    }
+    function setSortCol(id) { st.sortCol = id; saveState(); renderAll(); }
+    function toggleAllColumns() { st.showAllCols = !st.showAllCols; saveState(); renderAll(); }
+    function toggleExpandedGrid() { st.expanded = !st.expanded; saveState(); renderAll(); }
+    function toggleReveal() { st.reveal = !st.reveal; saveState(); renderAll(); }
+    function toggleTheme() { st.dark = !st.dark; saveState(); renderAll(); }
+    function setSearch(v) { st.search = v; renderTable(); }
+    function setBankFilter(v) { st.bank = v; saveState(); renderAll(); }
+    function setStatusFilter(v) { st.statusFilter = v; saveState(); renderAll(); }
+
+    let undoTimer = null;
+    function showUndo(msg) {
+      const el = document.getElementById('undo-toast');
+      document.getElementById('undo-msg').textContent = msg;
+      el.classList.add('open');
+      if (undoTimer) clearTimeout(undoTimer);
+      undoTimer = setTimeout(() => el.classList.remove('open'), 4000);
+    }
+    function pushSnapshot(lbl) {
+      st.undoStack.push({ lbl, cards: JSON.parse(JSON.stringify(st.cards)) });
+      if (st.undoStack.length > 15) st.undoStack.shift();
+    }
+    function undoLast() {
+      const prev = st.undoStack.pop();
+      if (!prev) return;
+      st.cards = prev.cards;
+      saveState();
+      renderAll();
+      document.getElementById('undo-toast').classList.remove('open');
+    }
+
+    function applyCellMutation(cardId, benefitId, kind, customDetail) {
+      const card = st.cards.find(c => c.id === cardId);
+      if (!card) return;
+      const tier = resolveTier(card);
+      const cadence = getCadence(tier, benefitId);
+      if (!cadence) return;
+      const win = getWindowBounds(st.quarter, cadence);
+      pushSnapshot(`${card.name} ${benefitId}`);
+      card.events = (card.events || []).filter(e => !(e.benefit === benefitId && e.date >= win.start && e.date <= win.end));
+      if (kind === 'redeemed' || kind === 'vault') {
+        const useDate = (st.simToday >= win.start && st.simToday <= win.end) ? st.simToday : win.start;
+        card.events.push({
+          benefit: benefitId,
+          date: useDate,
+          kind,
+          detail: customDetail || `${win.label} ${kind === 'vault' ? 'Saved to Vault' : 'Redeemed'} (${useDate})`
+        });
+      }
+      saveState();
+      closeSheet();
+      renderAll();
+      showUndo(`Updated ${card.name} · ${win.label}`);
+    }
+
+    function saveSheetCardNum(cardId) {
+      const card = st.cards.find(c => c.id === cardId);
+      const num = document.getElementById('sh-card-num').value.replace(/\s/g, '');
+      const exp = document.getElementById('sh-card-exp').value.trim();
+      const cvv = document.getElementById('sh-card-cvv').value.trim();
+      if (!card || num.length < 12) return;
+      pushSnapshot(`Assign # for ${card.name}`);
+      card.cardNumber = num;
+      if (exp) card.expiry = exp;
+      if (cvv) card.cvv = cvv;
+      card.comment = '';
+      card.flag = null;
+      saveState();
+      closeSheet();
+      renderAll();
+      showUndo(`Saved •••• ${num.slice(-4)} on ${card.name}`);
+    }
+
+    function openCellSheet(cardId, benefitId) {
+      const card = st.cards.find(c => c.id === cardId);
+      if (!card) return;
+      const ben = ALL_BENEFITS.find(b => b.id === benefitId) || ALL_BENEFITS[0];
+      const cell = evaluateCell(card, benefitId);
+      const cadenceLabel = cell.cadence === 'Q' ? 'Quarterly' : (cell.cadence === 'H' ? 'Half-Yearly (H1/H2)' : (cell.cadence === 'Y' ? 'Annual (Full Year)' : 'N/A'));
+      const numDisplay = card.cardNumber
+        ? (st.reveal ? card.cardNumber.replace(/(.{4})/g, '$1 ').trim() : '•••• ' + card.cardNumber.slice(-4))
+        : 'No Card Number';
+
+      document.getElementById('sheet-body').innerHTML = `
+        <div class="drag-pill"></div>
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <div style="font-size:11px; font-weight:700; color:var(--text-muted);">${esc(card.bank)} ${card.cardType} · ${esc(cadenceLabel)}</div>
+            <h3 style="margin:2px 0; font-size:16px; font-weight:800;">${esc(card.name)}</h3>
+            <div class="mono" style="font-size:11.5px; color:var(--text-sub);">${esc(numDisplay)} ${card.expiry ? '· '+esc(card.expiry) : ''}</div>
+          </div>
+          <span class="tile ${cell.cls}" style="width:auto; padding:5px 10px;">
+            <span class="t-per" style="font-size:11px;">${esc(cell.badge)}</span>
+          </span>
+        </div>
+
+        <div class="card-box">
+          <div style="font-weight:700; margin-bottom:4px;">${esc(ben.name)} · ${esc(st.quarter)} 2026</div>
+          <div style="color:var(--text-sub); line-height:1.4;">${esc(cell.detail)}</div>
+          ${cell.win ? `<div class="mono" style="margin-top:6px; font-size:10.5px; color:var(--text-muted);">Window: ${cell.win.start} -> ${cell.win.end} (Today: ${st.simToday})</div>` : ''}
+        </div>
+
+        ${!card.cardNumber ? `
+          <form onsubmit="event.preventDefault(); saveSheetCardNum('${esc(card.id)}')" class="card-box" style="display:flex; flex-direction:column; gap:8px; border-color:var(--amber-border);">
+            <div style="font-weight:700; color:var(--amber-text);">Assign Missing Card #</div>
+            <input id="sh-card-num" class="inp-box mono" placeholder="16-digit card number" required>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <input id="sh-card-exp" class="inp-box mono" placeholder="MM/YY">
+              <input id="sh-card-cvv" class="inp-box mono" placeholder="CVV">
+            </div>
+            <button type="submit" class="btn-solid">Save Card Details</button>
+          </form>
+        ` : ''}
+
+        ${cell.cadence ? `
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button class="btn-solid" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'redeemed', '${esc(cell.win.label)} Redeemed manually')">Mark ${esc(cell.win.label)} Redeemed</button>
+            <button class="btn-outline" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'vault', '${esc(cell.win.label)} Saved to Vault')">Save In Vault</button>
+            <button class="btn-outline" style="grid-column:1 / -1; color:var(--rose-text); border-color:var(--rose-border);" onclick="applyCellMutation('${esc(card.id)}', '${esc(benefitId)}', 'clear')">Clear / Reset to ${st.simToday >= cell.win.start && st.simToday <= cell.win.end ? esc(cell.win.label)+' Pending' : 'Unclaimed'}</button>
+          </div>
+        ` : ''}
+
+        <button class="btn-outline" onclick="closeSheet()">Close</button>
+      `;
+      document.getElementById('sheet-bg').classList.add('open');
+    }
+    function closeSheet() { document.getElementById('sheet-bg').classList.remove('open'); }
+
+    function renderKPIs() {
+      const sortId = st.sortCol;
+      let openPend = 0, redm = 0, flags = 0, missed = 0;
+      st.cards.forEach(c => {
+        const res = evaluateCell(c, sortId);
+        if (res.cls === 'c-pending') openPend++;
+        else if (res.cls === 'c-redeemed' || res.cls === 'c-vault') redm++;
+        else if (res.cls === 'c-flag') flags++;
+        else if (res.cls === 'c-muted') missed++;
+      });
+      const bShort = ALL_BENEFITS.find(x => x.id === sortId)?.short || 'CultE';
+      document.getElementById('kpi-row').innerHTML = `
+        <div class="kpi-box"><span class="kpi-k">${esc(bShort)} Open</span><span class="kpi-v mono" style="color:var(--rose-text);">${openPend}</span></div>
+        <div class="kpi-box"><span class="kpi-k">Redeemed</span><span class="kpi-v mono" style="color:var(--emerald-text);">${redm}</span></div>
+        <div class="kpi-box"><span class="kpi-k">Audit Flag</span><span class="kpi-v mono" style="color:var(--amber-text);">${flags}</span></div>
+        <div class="kpi-box"><span class="kpi-k">${openPend ? 'Period' : 'Closed/Miss'}</span><span class="kpi-v mono" style="color:var(--text-sub);">${openPend ? st.quarter : missed}</span></div>
+      `;
+    }
+
+    function renderTable() {
+      const cols = st.showAllCols ? ALL_BENEFITS : ALL_BENEFITS.filter(b => b.core);
+      const q = st.search.trim().toLowerCase();
+
+      let filtered = st.cards.filter(c => {
+        if (st.bank !== 'all' && c.bank !== st.bank) return false;
+        if (q && ![c.name, c.cardNumber, c.bank, c.comment].join(' ').toLowerCase().includes(q)) return false;
+        if (st.statusFilter === 'pending') {
+          return cols.some(b => evaluateCell(c, b.id).cls === 'c-pending');
+        }
+        if (st.statusFilter === 'flagged') {
+          return cols.some(b => evaluateCell(c, b.id).cls === 'c-flag');
+        }
+        return true;
+      });
+
+      // Gravity sort by selected benefit column: Open Pending (0) -> Flag (1) -> Vault (2) -> Redeemed (3) -> Missed/Soon (4) -> N/A (5)
+      filtered.sort((a, b) => {
+        const ea = evaluateCell(a, st.sortCol);
+        const eb = evaluateCell(b, st.sortCol);
+        if (ea.priority !== eb.priority) return ea.priority - eb.priority;
+        return a.name.localeCompare(b.name);
+      });
+
+      const colCounts = {};
+      cols.forEach(b => {
+        colCounts[b.id] = st.cards.filter(c => evaluateCell(c, b.id).cls === 'c-pending').length;
+      });
+
+      const html = `
+        <table class="m-heat ${st.expanded || st.showAllCols ? 'expanded' : ''}">
+          <thead>
+            <tr>
+              <th onclick="setSortCol(st.sortCol)">Cards (${filtered.length})</th>
+              ${cols.map(b => `
+                <th class="${st.sortCol === b.id ? 'sorted' : ''}" onclick="setSortCol('${b.id}')">
+                  <div class="col-hd">
+                    <span>${esc(b.short)}</span>
+                    <span class="col-cnt mono ${colCounts[b.id]===0?'zero':''}">${colCounts[b.id]}</span>
+                  </div>
+                </th>
+              `).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(c => {
+              const leadCell = evaluateCell(c, st.sortCol);
+              const railCls = leadCell.cls === 'c-pending' ? 'is-pending-row' : (leadCell.cls === 'c-flag' ? 'is-flagged-row' : (leadCell.cls === 'c-redeemed' ? 'is-done-row' : ''));
+              const subTxt = c.cardNumber
+                ? (st.reveal ? c.cardNumber.replace(/(.{4})/g, '$1 ').trim() : c.bank + ' · ' + c.cardNumber.slice(-4))
+                : 'No card #';
+              return `
+                <tr class="${railCls}">
+                  <td>
+                    <div class="card-nm">${esc(c.name)}</div>
+                    <div class="card-meta mono"><span>${esc(subTxt)}</span></div>
+                  </td>
+                  ${cols.map(b => {
+                    const res = evaluateCell(c, b.id);
+                    const lbl = st.expanded ? res.badge : res.statusText;
+                    const perTxt = st.expanded ? '' : res.period;
+                    return `
+                      <td>
+                        <button class="tile ${res.cls}" onclick="openCellSheet('${esc(c.id)}', '${esc(b.id)}')" aria-label="${esc(c.name)} ${esc(b.name)} ${esc(res.badge)}">
+                          ${perTxt ? `<span class="t-per mono">${esc(perTxt)}</span>` : ''}
+                          <span class="t-st">${esc(lbl)}</span>
+                        </button>
+                      </td>
+                    `;
+                  }).join('')}
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+      document.getElementById('heatmap-wrap').innerHTML = html;
+    }
+
+    function renderAll() {
+      const root = document.documentElement;
+      root.classList.toggle('light', !st.dark);
+      root.classList.toggle('dark', st.dark);
+      root.dataset.theme = st.dark ? 'dark' : 'light';
+
+      document.querySelectorAll('.q-pill').forEach(p => p.classList.toggle('active', p.dataset.q === st.quarter));
+      document.querySelectorAll('.sim-chip').forEach(p => p.classList.toggle('active', p.dataset.today === st.simToday));
+      document.getElementById('btn-cols').classList.toggle('active', st.showAllCols);
+      document.getElementById('lbl-cols').textContent = st.showAllCols ? '13 All' : '5 Core';
+      document.getElementById('btn-density').classList.toggle('active', st.expanded);
+      document.getElementById('lbl-density').textContent = st.expanded ? 'Wide' : 'Fit';
+      document.getElementById('btn-reveal').classList.toggle('active', st.reveal);
+
+      renderKPIs();
+      renderTable();
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
