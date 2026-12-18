@@ -2554,7 +2554,10 @@ function parseSheetsIntoResult(sheetItems, sheetUrl) {
     } else if (name === "Active Cards") {
       for (let i = 1; i < rows.length; i++) {
         const r = rows[i];
-        if (!r[4] || String(r[4]).trim() === "") continue;
+        const hasCardNum = r[4] && String(r[4]).replace(/['\s]/g, "").trim() !== "";
+        const hasCardName = r[2] && String(r[2]).trim() !== "";
+        if (!hasCardNum && !hasCardName) continue;
+        const rawCvv = String(r[6] || "").replace(/^'/, "").trim();
         result.cards.push({
           bank: String(r[0] || "").trim(),
           type: String(r[1] || "Debit").trim(),
@@ -2562,7 +2565,7 @@ function parseSheetsIntoResult(sheetItems, sheetUrl) {
           linkedAccount: String(r[3] || "NA").replace(/^'/, "").trim(),
           cardNumber: String(r[4] || "").replace(/['\s]/g, "").trim(),
           expiry: normalizeSheetExpiry(r[5]),
-          cvv: String(r[6] || "").replace(/^'/, "").trim().padStart(3, "0"),
+          cvv: rawCvv ? rawCvv.padStart(3, "0") : "",
           status: String(r[7] || "ACTIVE").trim().toUpperCase(),
           notes: String(r[8] || "").trim(),
           benefits: {
@@ -3890,7 +3893,7 @@ function doGet(e) {
           }
         }
 
-        const benefits = getEligibleBenefitsArray('PNB', 'Debit', 'PNB Imperial');
+        const benefits = getEligibleBenefitsArray('PNB', 'Debit', 'PNB Imperial', targetNum);
         if (targetRowIndex > 1) {
           aSheet.getRange(targetRowIndex, 1).setValue('PNB');
           aSheet.getRange(targetRowIndex, 2).setValue('Debit');
@@ -6738,6 +6741,7 @@ function doPost(e) {
         UNBLOCK_CARD: ['CORE'],
         UNDO_BLOCK_AND_REPLACE_CARD: ['CORE'],
         ADD_CARD: ['CORE'],
+        SYNC_ACTIVE_BLOCKED_CARDS: ['CORE'],
         RESET_COOLDOWN: ['CORE'],
         RECORD_INCOME_ENTRY: ['INCOME'],
         APPROVE_STAGING: ['VOUCHERS'],
@@ -7670,7 +7674,7 @@ function doPost(e) {
         const cvv = newCard.cvv || '000';
         const notes = newCard.notes || 'Replaced card';
         const nowStr = formatISTTimestamp(new Date());
-        const benefits = getEligibleBenefitsArray(bank, type, name);
+        const benefits = getEligibleBenefitsArray(bank, type, name, newCardNum);
 
         // Check if newCardNum is ALREADY in Active Cards (prevent duplicate row!)
         const currentARows = aSheet.getDataRange().getValues();
@@ -7925,7 +7929,7 @@ function doPost(e) {
         const cvv = c.cvv || '000';
         const notes = c.notes || '';
         const nowStr = formatISTTimestamp(new Date());
-        const benefits = getEligibleBenefitsArray(bank, type, name);
+        const benefits = getEligibleBenefitsArray(bank, type, name, cardNum);
 
         // Check if cardNum already exists in Active Cards
         const aRows = aSheet.getDataRange().getValues();
@@ -7984,6 +7988,39 @@ function doPost(e) {
         success: true,
         action: "ADD_CARD",
         cardNumber: cardNum
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 6D0. Atomic Active & Blocked Cards Master Sync
+    if (data.action === "SYNC_ACTIVE_BLOCKED_CARDS") {
+      const aRows = Array.isArray(data.activeRows) ? data.activeRows : [];
+      const bRows = Array.isArray(data.blockedRows) ? data.blockedRows : [];
+      if (aRows.length < 2) {
+        return ContentService.createTextOutput(JSON.stringify({ error: "Invalid activeRows payload" })).setMimeType(ContentService.MimeType.JSON);
+      }
+      const aSheet = ss.getSheetByName("Active Cards");
+      const bSheet = ss.getSheetByName("Blocked Cards");
+      if (!aSheet || !bSheet) {
+        return ContentService.createTextOutput(JSON.stringify({ error: "Active Cards or Blocked Cards sheet missing" })).setMimeType(ContentService.MimeType.JSON);
+      }
+      const clearAndWrite = function(sheet, rows) {
+        const lastR = Math.max(sheet.getLastRow(), rows.length);
+        const cols = rows[0].length;
+        if (lastR > 0 && sheet.getMaxColumns() >= cols) {
+          sheet.getRange(1, 1, lastR, Math.max(sheet.getLastColumn(), cols)).clearContent();
+        }
+        sheet.getRange(1, 1, rows.length, cols).setValues(rows);
+      };
+      clearAndWrite(aSheet, aRows);
+      if (bRows.length > 0) {
+        clearAndWrite(bSheet, bRows);
+      }
+      SpreadsheetApp.flush();
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        action: "SYNC_ACTIVE_BLOCKED_CARDS",
+        activeCount: aRows.length - 1,
+        blockedCount: Math.max(0, bRows.length - 1)
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -9488,11 +9525,12 @@ function formatISTDate(d) {
  * BENEFIT MATRIX PRESET GENERATOR
  * Generates initial 13 benefit states (Unredeemed vs Not Applicable) based on Bank & Card Type
  */
-function getEligibleBenefitsArray(bank, type, name) {
+function getEligibleBenefitsArray(bank, type, name, cardNum) {
   const isCc = String(type).toLowerCase().includes('credit');
   const bLower = String(bank || '').toLowerCase();
   const isPnb = bLower.includes('pnb');
   const isCanara = bLower.includes('canara');
+  const isSelectPnb = String(cardNum || '').replace(/['\s]/g, '').slice(0, 6) === '652512' || /\bselect\b/i.test(String(name || ''));
 
   // Order: [Spa_Lakme, Health_Thyrocare, Amazon_Prime, Cult_Live_90D, Cult_Elite_1M, Uber, Myntra, Decathlon, Reliance_Digital, BigBasket, Apollo_Pharmacy, Kalyan_Jewellers, TaxSpanner]
   if (isCc) {
@@ -9504,11 +9542,11 @@ function getEligibleBenefitsArray(bank, type, name) {
       return ["Unredeemed", "Unredeemed", "Not Applicable", "Unredeemed", "Unredeemed", "Unredeemed", "Not Applicable", "Not Applicable", "Not Applicable", "Not Applicable", "Not Applicable", "Not Applicable", "Not Applicable"];
     }
   } else {
-    if (isPnb) {
+    if (isPnb && !isSelectPnb) {
       // PNB Imperial DC: Spa, Thyrocare, Prime, Cult Live, Myntra, Decathlon, Reliance, BigBasket, Apollo, Kalyan, TaxSpanner
       return ["Unredeemed", "Unredeemed", "Unredeemed", "Unredeemed", "Not Applicable", "Not Applicable", "Unredeemed", "Unredeemed", "Unredeemed", "Unredeemed", "Unredeemed", "Unredeemed", "Unredeemed"];
     } else {
-      // Union, BoB, Canara Crest, Jana DC: Spa, Thyrocare, Prime, Cult Live, Cult Elite, Uber
+      // PNB Select DC (652512) & Union, BoB, Canara Crest, Jana DC: Spa, Thyrocare, Prime, Cult Live, Cult Elite, Uber
       return ["Unredeemed", "Unredeemed", "Unredeemed", "Unredeemed", "Unredeemed", "Unredeemed", "Not Applicable", "Not Applicable", "Not Applicable", "Not Applicable", "Not Applicable", "Not Applicable", "Not Applicable"];
     }
   }
