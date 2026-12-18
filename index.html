@@ -2813,8 +2813,6 @@
     }
     #view-quarterly-tracker .qt-st-pill.active-all { background: var(--qt-l1); color: var(--qt-canvas); border-color: transparent; }
     #view-quarterly-tracker .qt-st-pill.active-pending { background: var(--qt-red-bg); color: var(--qt-red); border-color: var(--qt-red-bd); }
-    #view-quarterly-tracker .qt-st-pill.active-flagged { background: var(--qt-amber-bg); color: var(--qt-amber); border-color: var(--qt-amber-bd); }
-    #view-quarterly-tracker .qt-st-pill.active-vault { background: var(--qt-cyan-bg); color: var(--qt-cyan); border-color: var(--qt-cyan-bd); }
     #view-quarterly-tracker .qt-st-pill.active-redeemed { background: var(--qt-green-bg); color: var(--qt-green); border-color: var(--qt-green-bd); }
 
     #view-quarterly-tracker .qt-wallet-card {
@@ -2869,11 +2867,9 @@
       width: auto; min-width: 96px; height: 32px; flex-direction: row; gap: 5px; padding: 0 9px; white-space: nowrap;
     }
 
-    /* Semantic State Palette */
+    /* Semantic State Palette (Pure Redemption Tracker: Open Pending vs Redeemed vs Closed) */
     #view-quarterly-tracker .st-pending, #qt-sheet-scrim .st-pending { background: var(--qt-red-bg); border-color: var(--qt-red-bd); color: var(--qt-red); }
     #view-quarterly-tracker .st-redeemed, #qt-sheet-scrim .st-redeemed { background: var(--qt-green-bg); border-color: var(--qt-green-bd); color: var(--qt-green); }
-    #view-quarterly-tracker .st-vault, #qt-sheet-scrim .st-vault { background: var(--qt-cyan-bg); border-color: var(--qt-cyan-bd); color: var(--qt-cyan); }
-    #view-quarterly-tracker .st-flag, #qt-sheet-scrim .st-flag { background: var(--qt-amber-bg); border-color: var(--qt-amber-bd); color: var(--qt-amber); }
     #view-quarterly-tracker .st-muted, #qt-sheet-scrim .st-muted { background: var(--qt-muted-bg); border-color: var(--qt-muted-bd); color: var(--qt-l2); opacity: 0.8; }
     #view-quarterly-tracker .st-na, #qt-sheet-scrim .st-na { background: transparent; border-color: var(--qt-sep); border-style: dashed; color: var(--qt-l3); opacity: 0.5; }
 
@@ -18330,7 +18326,8 @@
     function qtGetWindowBounds(quarter, cadence, yearNum) {
       const y = yearNum || 2026;
       if (cadence === 'Q') {
-        const idx = { Q1: 0, Q2: 3, Q3: 6, Q4: 9 }[quarter] || 9;
+        const qMap = { Q1: 0, Q2: 3, Q3: 6, Q4: 9 };
+        const idx = Object.prototype.hasOwnProperty.call(qMap, quarter) ? qMap[quarter] : 9;
         const em = idx + 3;
         const lastDay = (em === 3 || em === 12) ? 31 : 30;
         return { label: quarter, start: `${y}-${String(idx + 1).padStart(2, '0')}-01`, end: `${y}-${String(em).padStart(2, '0')}-${lastDay}` };
@@ -18372,12 +18369,23 @@
       return `${comp.year}-${String(comp.month).padStart(2, '0')}-${String(comp.day).padStart(2, '0')}`;
     }
 
-    function qtMatchCardStr(card, rowCardStr) {
+    function qtBuildLast4Counts() {
+      const counts = {};
+      const cards = Array.isArray(state.cards) ? state.cards : [];
+      cards.forEach(c => {
+        const l4 = String(c.cardNumber || '').replace(/\D/g, '').slice(-4);
+        if (l4.length === 4) counts[l4] = (counts[l4] || 0) + 1;
+      });
+      return counts;
+    }
+
+    function qtMatchCardStr(card, rowCardStr, last4Counts) {
       const cardDigits = String(card.cardNumber || '').replace(/\D/g, '');
       const last4 = cardDigits.slice(-4);
       if (!last4 || !rowCardStr) return false;
       const s = String(rowCardStr).replace(/['\s]/g, '').toUpperCase();
       if (!s || s === 'UNASSIGNED' || s === 'NA') return false;
+      if (cardDigits.length >= 12 && s === cardDigits) return true;
       if (s !== last4 && !s.endsWith(last4) && !new RegExp(`(?:^|\\D)${last4}(?:\\D|$)`).test(s)) return false;
 
       const cardBank = String(card.bank || '').toLowerCase();
@@ -18397,7 +18405,20 @@
         const cardType = String(card.type || 'debit').toLowerCase();
         if (!cardType.includes(rowType)) return false;
       }
+
+      // Reject ambiguous bare 4-digit tags when multiple cards share the same last4
+      if (!rowBank && !rowType && s.length < 12) {
+        const cnt = last4Counts ? (last4Counts[last4] || 0) : 1;
+        if (cnt > 1) return false;
+      }
       return true;
+    }
+
+    function qtDaysDiff(ymdA, ymdB) {
+      if (!ymdA || !ymdB) return Infinity;
+      const tA = Date.parse(ymdA + 'T00:00:00Z');
+      const tB = Date.parse(ymdB + 'T00:00:00Z');
+      return (isNaN(tA) || isNaN(tB)) ? Infinity : Math.round((tB - tA) / 86400000);
     }
 
     function qtCardKey(card) {
@@ -18405,103 +18426,92 @@
       return digits || (`name:${String(card.bank || '')}:${String(card.name || '')}`);
     }
 
-    function qtEvaluateCell(card, benefitId) {
+    function qtEvaluateCell(card, benefitId, last4CountsOpt) {
+      const last4Counts = last4CountsOpt || qtBuildLast4Counts();
       const notes = String(card.notes || '');
       if (String(card.status || '').toUpperCase() === 'BLOCKED' || /not\s*working/i.test(notes)) {
-        return { cls: 'st-na', priority: 6, period: '--', stateLabel: 'Not Working', badge: 'Not Working', detail: notes || 'Blocked card', cadence: null };
+        return { cls: 'st-na', priority: 4, period: '--', stateLabel: 'Not Working', badge: 'Not Working', detail: notes || 'Blocked card', cadence: null };
       }
 
       const tier = qtResolveTier(card);
       const cadence = qtGetCadence(tier, benefitId);
       if (!cadence) {
-        return { cls: 'st-na', priority: 6, period: '--', stateLabel: 'N/A', badge: 'Not Applicable', detail: 'Not offered on this card BIN/tier', cadence: null };
+        return { cls: 'st-na', priority: 4, period: '--', stateLabel: 'N/A', badge: 'Not Applicable', detail: 'Not offered on this card BIN/tier', cadence: null };
       }
 
       const todayYMD = qtEffectiveToday();
       const yr = parseInt(todayYMD.slice(0, 4), 10) || 2026;
       const win = qtGetWindowBounds(qtSt.quarter, cadence, yr);
+      const inCurrentWin = (todayYMD >= win.start && todayYMD <= win.end);
       const ovKey = `${qtCardKey(card)}|${benefitId}|${win.label}`;
       const ov = qtSt.overrides[ovKey];
 
-      if (ov && ov.kind === 'redeemed') {
-        return { cls: 'st-redeemed', priority: 4, period: win.label, stateLabel: `${win.label} Redeemed`, badge: `${win.label} Redeemed`, detail: ov.detail || 'Marked redeemed manually', cadence, win, isOverride: true };
-      }
-      if (ov && ov.kind === 'vault') {
-        return { cls: 'st-vault', priority: 2, period: win.label, stateLabel: `${win.label} In Vault`, badge: `${win.label} In Vault`, detail: ov.detail || 'Marked In Vault manually', cadence, win, isOverride: true };
+      if (ov && (ov.kind === 'redeemed' || ov.kind === 'vault')) {
+        return { cls: 'st-redeemed', priority: 2, period: win.label, stateLabel: `${win.label} Redeemed`, badge: `${win.label} Redeemed`, detail: ov.detail || 'Marked redeemed manually', cadence, win, isOverride: true };
       }
       if (ov && ov.kind === 'clear') {
-        if (todayYMD >= win.start && todayYMD <= win.end) {
+        if (inCurrentWin) {
           return { cls: 'st-pending', priority: 0, period: win.label, stateLabel: `${win.label} Pending`, badge: `${win.label} Pending`, detail: ov.detail || `Reset to open pending (${win.start} to ${win.end})`, cadence, win, isOverride: true };
         }
         if (todayYMD > win.end) {
           const closedWord = cadence === 'H' ? 'Expired' : 'Missed';
-          return { cls: 'st-muted', priority: 3, period: win.label, stateLabel: `${win.label} ${closedWord}`, badge: `${win.label} ${closedWord}`, detail: `Window closed on ${win.end}`, cadence, win, isOverride: true };
+          return { cls: 'st-muted', priority: 1, period: win.label, stateLabel: `${win.label} ${closedWord}`, badge: `${win.label} ${closedWord}`, detail: `Window closed on ${win.end}`, cadence, win, isOverride: true };
         }
-        return { cls: 'st-muted', priority: 5, period: win.label, stateLabel: `${win.label} Upcoming`, badge: `${win.label} Upcoming`, detail: `Window opens ${win.start}`, cadence, win, isOverride: true };
+        return { cls: 'st-muted', priority: 3, period: win.label, stateLabel: `${win.label} Upcoming`, badge: `${win.label} Upcoming`, detail: `Window opens ${win.start}`, cadence, win, isOverride: true };
       }
 
-      // Live evidence scan across RuPay Income, Redeemed, Brand Vault, Staging
-      const ledger = (state.income && Array.isArray(state.income.ledger)) ? state.income.ledger : [];
-      const incMatches = ledger.filter(r => Number(r.price) > 0 && qtMatchCardStr(card, r.card) && qtBrandToBenefitKey(r.title || r.comments) === benefitId && (() => {
-        const ymd = qtToYMD(r.date);
-        return ymd && ymd >= win.start && ymd <= win.end;
-      })());
-
+      // Deterministic quota consumption evidence across ALL RuPay channels
+      // Quota date anchors to dateOfIssue first (so Q1 vouchers sold in early Q2 never falsely credit Q2)
       const rList = Array.isArray(redeemedList) ? redeemedList : [];
-      const redMatches = rList.filter(r => qtMatchCardStr(card, r.card) && qtBrandToBenefitKey(r.brand || r.originalTab) === benefitId && (() => {
-        const ymd = qtToYMD(r.redeemedTimestampIST) || qtToYMD(r.dateOfIssue);
-        return ymd && ymd >= win.start && ymd <= win.end;
-      })());
-
       const vList = Array.isArray(state.vouchers) ? state.vouchers : [];
       const sList = Array.isArray(state.staging) ? state.staging : [];
-      const inCurrentWin = (todayYMD >= win.start && todayYMD <= win.end);
-      const vaultMatches = vList.filter(v => qtMatchCardStr(card, v.card) && qtBrandToBenefitKey(v.brand) === benefitId && (() => {
-        const ymd = qtToYMD(v.dateOfIssue) || qtToYMD(v.timestampIST);
-        return ymd ? (ymd >= win.start && ymd <= win.end) : inCurrentWin;
-      })());
-      const stageMatches = sList.filter(s => qtMatchCardStr(card, s.card) && qtBrandToBenefitKey(s.brand) === benefitId && (() => {
-        const ymd = qtToYMD(s.dateOfIssue) || qtToYMD(s.timestampIST);
-        return ymd ? (ymd >= win.start && ymd <= win.end) : inCurrentWin;
-      })());
 
-      const hasAuditResolved = ov && ov.kind === 'resolved';
-      const isCultBen = (benefitId === 'Cult_Elite_1M' || benefitId === 'Cult_Live_90D');
-      if (!hasAuditResolved && isCultBen && /cult\s*pending/i.test(notes) && (incMatches.length > 0 || redMatches.length > 0)) {
-        const inc = incMatches[0];
-        const info = inc ? `Income ${inc.date || ''} · ${inc.buyer || ''} · Rs.${inc.price}` : 'Redeemed row logged while card note says "cult pending"';
-        return { cls: 'st-flag', priority: 1, period: win.label, stateLabel: 'Audit Flag', badge: `${win.label} Audit Flag`, detail: info, cadence, win };
-      }
+      const cardVoucherItems = []
+        .concat(rList.map(r => ({ src: 'Redeemed', item: r, issueYmd: qtToYMD(r.dateOfIssue) || qtToYMD(r.redeemedTimestampIST), brand: r.brand || r.originalTab })))
+        .concat(vList.map(v => ({ src: 'Brand Vault', item: v, issueYmd: qtToYMD(v.dateOfIssue) || qtToYMD(v.timestampIST) || (inCurrentWin ? todayYMD : ''), brand: v.brand })))
+        .concat(sList.map(s => ({ src: 'Staging (New)', item: s, issueYmd: qtToYMD(s.dateOfIssue) || qtToYMD(s.timestampIST) || (inCurrentWin ? todayYMD : ''), brand: s.brand })))
+        .filter(x => qtMatchCardStr(card, x.item.card, last4Counts) && qtBrandToBenefitKey(x.brand) === benefitId);
 
-      if (!String(card.cardNumber || '').replace(/\D/g, '') && benefitId === 'Cult_Elite_1M') {
-        return { cls: 'st-flag', priority: 1, period: win.label, stateLabel: 'Missing #', badge: `${win.label} Missing #`, detail: 'Card number missing in Active Cards', cadence, win };
-      }
+      const voucherMatches = cardVoucherItems.filter(x => x.issueYmd && x.issueYmd >= win.start && x.issueYmd <= win.end);
 
-      if (incMatches.length > 0 || redMatches.length > 0) {
+      const ledger = (state.income && Array.isArray(state.income.ledger)) ? state.income.ledger : [];
+      const incMatches = ledger.filter(r => {
+        if (!(Number(r.price) > 0) || !qtMatchCardStr(card, r.card, last4Counts)) return false;
+        if (qtBrandToBenefitKey(r.title || r.comments) !== benefitId) return false;
+        const saleYmd = qtToYMD(r.date);
+        if (!saleYmd) return false;
+        // Anchor sale to matching voucher's dateOfIssue (within 21 days prior) if available
+        const linked = cardVoucherItems.find(x => {
+          if (!x.issueYmd) return false;
+          const diff = qtDaysDiff(x.issueYmd, saleYmd);
+          return diff >= -2 && diff <= 21;
+        });
+        const quotaYmd = linked ? linked.issueYmd : saleYmd;
+        return quotaYmd >= win.start && quotaYmd <= win.end;
+      });
+
+      const sheetBenVal = card.benefits ? String(card.benefits[benefitId] || '').trim() : '';
+      const sheetPeriodTag = `${yr}-${win.label}`;
+      const sheetMatchesPeriod = sheetBenVal === `Redeemed:${sheetPeriodTag}`
+        || (inCurrentWin && sheetBenVal === 'Redeemed' && (() => {
+          const updYmd = qtToYMD(card.lastUpdated);
+          return updYmd && updYmd >= win.start && updYmd <= win.end;
+        })());
+
+      if (incMatches.length > 0 || voucherMatches.length > 0 || sheetMatchesPeriod) {
         const parts = [];
         if (incMatches[0]) {
           const r = incMatches[0];
           parts.push(`Income ${r.date || ''}${r.buyer ? ' · ' + r.buyer : ''}${r.price ? ' · Rs.' + r.price : ''}`);
         }
-        if (redMatches[0]) {
-          const r = redMatches[0];
-          parts.push(`Redeemed ${r.code || r.bookingId || ''}${r.dateOfIssue ? ' (' + r.dateOfIssue + ')' : ''}`);
+        if (voucherMatches[0]) {
+          const m = voucherMatches[0];
+          parts.push(`${m.src}: ${m.item.code || m.item.bookingId || 'Voucher'}${m.issueYmd ? ' (' + m.issueYmd + ')' : ''}`);
         }
-        return { cls: 'st-redeemed', priority: 4, period: win.label, stateLabel: `${win.label} Redeemed`, badge: `${win.label} Redeemed`, detail: parts.join(' | '), cadence, win };
-      }
-
-      if (vaultMatches.length > 0 || stageMatches.length > 0) {
-        const item = stageMatches[0] || vaultMatches[0];
-        const src = stageMatches.length > 0 ? 'Staging (New)' : 'Active Vault';
-        return {
-          cls: 'st-vault', priority: 2, period: win.label, stateLabel: `${win.label} In Vault`,
-          badge: `${win.label} In Vault`, detail: `${src}: ${item.code || item.bookingId || 'Voucher'} (${item.dateOfIssue || 'Pending'})`,
-          cadence, win
-        };
-      }
-
-      if (inCurrentWin && card.benefits && card.benefits[benefitId] === 'Redeemed') {
-        return { cls: 'st-redeemed', priority: 4, period: win.label, stateLabel: `${win.label} Redeemed`, badge: `${win.label} Redeemed`, detail: 'Marked Redeemed on Active Cards sheet', cadence, win };
+        if (!parts.length && sheetMatchesPeriod) {
+          parts.push(`Active Cards sheet verified (${qtToYMD(card.lastUpdated) || sheetPeriodTag})`);
+        }
+        return { cls: 'st-redeemed', priority: 2, period: win.label, stateLabel: `${win.label} Redeemed`, badge: `${win.label} Redeemed`, detail: parts.join(' | '), cadence, win };
       }
 
       if (inCurrentWin) {
@@ -18509,16 +18519,14 @@
       }
       if (todayYMD > win.end) {
         const closedWord = cadence === 'H' ? 'Expired' : 'Missed';
-        return { cls: 'st-muted', priority: 3, period: win.label, stateLabel: `${win.label} ${closedWord}`, badge: `${win.label} ${closedWord}`, detail: `Window closed on ${win.end} with no recorded claim`, cadence, win };
+        return { cls: 'st-muted', priority: 1, period: win.label, stateLabel: `${win.label} ${closedWord}`, badge: `${win.label} ${closedWord}`, detail: `Window closed on ${win.end} with no recorded redemption`, cadence, win };
       }
-      return { cls: 'st-muted', priority: 5, period: win.label, stateLabel: `${win.label} Upcoming`, badge: `${win.label} Upcoming`, detail: `Window opens ${win.start}`, cadence, win };
+      return { cls: 'st-muted', priority: 3, period: win.label, stateLabel: `${win.label} Upcoming`, badge: `${win.label} Upcoming`, detail: `Window opens ${win.start}`, cadence, win };
     }
 
     function qtStateIcon(cls) {
       if (cls === 'st-redeemed') return '<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
       if (cls === 'st-pending') return '<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>';
-      if (cls === 'st-vault') return '<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4V8l8 5 8-5v10zm-8-7L4 6h16l-8 5z"/></svg>';
-      if (cls === 'st-flag') return '<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>';
       if (cls === 'st-muted') return '<svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>';
       return '<svg aria-hidden="true" class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M19 13H5v-2h14v2z"/></svg>';
     }
@@ -18764,14 +18772,9 @@
           ${cell.win ? `<div class="font-mono-apple" style="font-size:11px; color:var(--qt-l3); margin-top:2px;">Window ${cell.win.start} to ${cell.win.end} · Eval ${todayYMD}</div>` : ''}
         </div>
         ${cell.cadence ? `
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            <button class="qt-tap" onclick="qtApplyOverride('${escapeJsAttr(cKey)}', '${escapeJsAttr(card.name || 'Card')}', '${escapeJsAttr(benefitId)}', '${escapeJsAttr(cell.win.label)}', 'redeemed', '${escapeJsAttr(cell.win.label + ' marked redeemed manually')}')" style="height:44px; border:0; border-radius:13px; background:var(--qt-green); color:#fff; font-size:13.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:6px;">
-              <span>Mark ${escapeHtml(cell.win.label)} Redeemed</span>
-            </button>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <button class="qt-tap" onclick="qtApplyOverride('${escapeJsAttr(cKey)}', '${escapeJsAttr(card.name || 'Card')}', '${escapeJsAttr(benefitId)}', '${escapeJsAttr(cell.win.label)}', 'vault', '${escapeJsAttr(cell.win.label + ' saved to vault manually')}')" style="height:40px; border:1px solid var(--qt-sep-strong); border-radius:12px; background:var(--qt-fill-2); color:var(--qt-l1); font-size:12.5px; font-weight:600;">Save In Vault</button>
-              <button class="qt-tap" onclick="qtApplyOverride('${escapeJsAttr(cKey)}', '${escapeJsAttr(card.name || 'Card')}', '${escapeJsAttr(benefitId)}', '${escapeJsAttr(cell.win.label)}', '${cell.cls === 'st-flag' ? 'resolved' : (cell.isOverride ? '' : 'clear')}', '${escapeJsAttr(cell.cls === 'st-flag' ? 'Audit flag resolved' : 'Reset status')}')" style="height:40px; border:1px solid var(--qt-red-bd); border-radius:12px; background:var(--qt-red-bg); color:var(--qt-red); font-size:12.5px; font-weight:600;">${cell.cls === 'st-flag' ? 'Resolve Flag' : (cell.isOverride ? 'Revert Override' : 'Reset ' + escapeHtml(cell.win.label))}</button>
-            </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button class="qt-tap" onclick="qtApplyOverride('${escapeJsAttr(cKey)}', '${escapeJsAttr(card.name || 'Card')}', '${escapeJsAttr(benefitId)}', '${escapeJsAttr(cell.win.label)}', 'redeemed', '${escapeJsAttr(cell.win.label + ' marked redeemed manually')}')" style="height:42px; border:0; border-radius:12px; background:var(--qt-green); color:#fff; font-size:13px; font-weight:700;">Mark ${escapeHtml(cell.win.label)} Redeemed</button>
+            <button class="qt-tap" onclick="qtApplyOverride('${escapeJsAttr(cKey)}', '${escapeJsAttr(card.name || 'Card')}', '${escapeJsAttr(benefitId)}', '${escapeJsAttr(cell.win.label)}', '${cell.isOverride ? '' : 'clear'}', 'Reset status')" style="height:42px; border:1px solid var(--qt-red-bd); border-radius:12px; background:var(--qt-red-bg); color:var(--qt-red); font-size:13px; font-weight:600;">${cell.isOverride ? 'Revert Override' : 'Reset ' + escapeHtml(cell.win.label)}</button>
           </div>
         ` : ''}
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -18826,15 +18829,14 @@
       const targetBen = qtSt.focusBenefit !== 'all' ? qtSt.focusBenefit : qtSt.sortCol;
       const q = qtSt.search.trim().toLowerCase();
 
+      const l4Counts = qtBuildLast4Counts();
       const list = indexed.filter(({ c }) => {
         if (qtSt.bank !== 'all' && String(c.bank || '').trim() !== qtSt.bank) return false;
         if (q && ![c.name, c.cardNumber, c.bank, c.notes, c.linkedAccount].join(' ').toLowerCase().includes(q)) return false;
 
         const targetCols = qtSt.focusBenefit !== 'all' ? [targetBen] : cols.map(b => b.id);
-        if (qtSt.statusFilter === 'pending') return targetCols.some(id => qtEvaluateCell(c, id).cls === 'st-pending');
-        if (qtSt.statusFilter === 'flagged') return targetCols.some(id => qtEvaluateCell(c, id).cls === 'st-flag');
-        if (qtSt.statusFilter === 'vault') return targetCols.some(id => qtEvaluateCell(c, id).cls === 'st-vault');
-        if (qtSt.statusFilter === 'redeemed') return targetCols.some(id => qtEvaluateCell(c, id).cls === 'st-redeemed');
+        if (qtSt.statusFilter === 'pending') return targetCols.some(id => qtEvaluateCell(c, id, l4Counts).cls === 'st-pending');
+        if (qtSt.statusFilter === 'redeemed') return targetCols.some(id => qtEvaluateCell(c, id, l4Counts).cls === 'st-redeemed');
         return true;
       });
 
@@ -18842,7 +18844,7 @@
         const checkIds = qtSt.focusBenefit !== 'all'
           ? [qtSt.focusBenefit]
           : (qtSt.viewMode === 'matrix' ? [qtSt.sortCol] : cols.map(x => x.id));
-        const minPrio = (card) => Math.min(...checkIds.map(bid => qtEvaluateCell(card, bid).priority));
+        const minPrio = (card) => Math.min(...checkIds.map(bid => qtEvaluateCell(card, bid, l4Counts).priority));
         const pa = minPrio(a.c);
         const pb = minPrio(b.c);
         if (pa !== pb) return pa - pb;
@@ -18853,13 +18855,12 @@
 
     function qtRenderStatusRail(cols) {
       const cards = Array.isArray(state.cards) ? state.cards : [];
+      const l4Counts = qtBuildLast4Counts();
       const targetIds = qtSt.focusBenefit !== 'all' ? [qtSt.focusBenefit] : cols.map(b => b.id);
-      let pend = 0, flag = 0, vault = 0, redm = 0;
+      let pend = 0, redm = 0;
       cards.forEach(c => {
-        const evals = targetIds.map(bid => qtEvaluateCell(c, bid));
+        const evals = targetIds.map(bid => qtEvaluateCell(c, bid, l4Counts));
         if (evals.some(e => e.cls === 'st-pending')) pend++;
-        if (evals.some(e => e.cls === 'st-flag')) flag++;
-        if (evals.some(e => e.cls === 'st-vault')) vault++;
         if (evals.some(e => e.cls === 'st-redeemed')) redm++;
       });
       const mk = (id, label, count, dotColor, actCls) => `
@@ -18874,8 +18875,6 @@
         rail.innerHTML = [
           mk('all', 'All Cards', cards.length, '', 'active-all'),
           mk('pending', 'Pending', pend, 'var(--qt-red)', 'active-pending'),
-          mk('flagged', 'Audit Flag', flag, 'var(--qt-amber)', 'active-flagged'),
-          mk('vault', 'In Vault', vault, 'var(--qt-cyan)', 'active-vault'),
           mk('redeemed', 'Redeemed', redm, 'var(--qt-green)', 'active-redeemed')
         ].join('');
       }
