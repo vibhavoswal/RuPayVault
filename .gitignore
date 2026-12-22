@@ -11,3 +11,7 @@ package-lock.json
 
 # OS metadata
 .DS_Store
+
+# Local interactive prototypes (may contain live test card data)
+visual-matrix-prototype.html
+*-prototype.html
