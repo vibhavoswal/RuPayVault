@@ -2329,173 +2329,6 @@
     .digit-pop-3 { animation: digitBlockPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.24s both; }
     .digit-pop-4 { animation: digitBlockPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) 0.34s both; }
 
-    /* ======================================================== */
-    /* FRONTEND DESIGN MODES (DEFAULT & CUPERTINO iOS)          */
-    /* Mode 1: Default (Native RuPay Vault Theme)               */
-    /* Mode 2: Cupertino iOS (Apple HIG Glassmorphism)          */
-    /* ======================================================== */
-
-    /* --- MODE 2: CUPERTINO iOS (Apple HIG & Glassmorphism - Select Button Artifact Fixed) --- */
-    html[data-design-mode="cupertino"] {
-      --theme-card-bg: rgba(28, 28, 30, 0.65);
-      --theme-card-subtle: rgba(44, 44, 46, 0.45);
-      --theme-border: rgba(255, 255, 255, 0.14);
-      --theme-text-main: #ffffff;
-      --theme-text-sub: rgba(235, 235, 245, 0.65);
-      --theme-text-muted: rgba(235, 235, 245, 0.45);
-      --drawer-bg: rgba(28, 28, 30, 0.88);
-      --drawer-border: rgba(255, 255, 255, 0.16);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif !important;
-    }
-    html.light[data-design-mode="cupertino"] {
-      --theme-card-bg: rgba(255, 255, 255, 0.75);
-      --theme-card-subtle: rgba(242, 242, 247, 0.7);
-      --theme-border: rgba(0, 0, 0, 0.08);
-      --theme-text-main: #000000;
-      --theme-text-sub: rgba(60, 60, 67, 0.65);
-      --theme-text-muted: rgba(60, 60, 67, 0.45);
-      --drawer-bg: rgba(245, 245, 247, 0.9);
-      --drawer-border: rgba(0, 0, 0, 0.1);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", system-ui, sans-serif !important;
-    }
-    html[data-design-mode="cupertino"] #mobile-app-container {
-      background: radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.08) 0%, transparent 60%),
-                  radial-gradient(circle at 100% 100%, rgba(16, 185, 129, 0.05) 0%, transparent 50%),
-                  #000000 !important;
-    }
-    html.light[data-design-mode="cupertino"] #mobile-app-container {
-      background: radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.06) 0%, transparent 60%),
-                  #f2f2f7 !important;
-    }
-    /* Cupertino Glass Headers across all 5 workspaces */
-    html[data-design-mode="cupertino"] #mb-top-header,
-    html[data-design-mode="cupertino"] #view-card-manager header,
-    html[data-design-mode="cupertino"] #view-bank-accounts header,
-    html[data-design-mode="cupertino"] #view-income-tracker header,
-    html[data-design-mode="cupertino"] #view-quarterly-tracker header {
-      background: rgba(20, 20, 24, 0.72) !important;
-      backdrop-filter: blur(28px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-      border-bottom: 0.5px solid rgba(255, 255, 255, 0.12) !important;
-    }
-    html.light[data-design-mode="cupertino"] #mb-top-header,
-    html.light[data-design-mode="cupertino"] #view-card-manager header,
-    html.light[data-design-mode="cupertino"] #view-bank-accounts header,
-    html.light[data-design-mode="cupertino"] #view-income-tracker header,
-    html.light[data-design-mode="cupertino"] #view-quarterly-tracker header {
-      background: rgba(246, 246, 248, 0.78) !important;
-      backdrop-filter: blur(28px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-      border-bottom: 0.5px solid rgba(0, 0, 0, 0.08) !important;
-    }
-    /* Cupertino Continuous Rounded Glass Surfaces */
-    html[data-design-mode="cupertino"] .rounded-2xl:not(button):not([role="button"]):not(select):not(input),
-    html[data-design-mode="cupertino"] .rounded-xl:not(button):not([role="button"]):not(select):not(input),
-    html[data-design-mode="cupertino"] .rounded-3xl:not(button):not([role="button"]):not(select):not(input) {
-      backdrop-filter: blur(24px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
-      border-radius: 20px !important;
-      box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.25) !important;
-      border: 0.5px solid rgba(255, 255, 255, 0.12) !important;
-      border-top: 1px solid rgba(255, 255, 255, 0.22) !important;
-    }
-    html.light[data-design-mode="cupertino"] .rounded-2xl:not(button):not([role="button"]):not(select):not(input),
-    html.light[data-design-mode="cupertino"] .rounded-xl:not(button):not([role="button"]):not(select):not(input),
-    html.light[data-design-mode="cupertino"] .rounded-3xl:not(button):not([role="button"]):not(select):not(input) {
-      backdrop-filter: blur(24px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
-      border-radius: 20px !important;
-      box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-      border: 0.5px solid rgba(0, 0, 0, 0.07) !important;
-      border-top: 1px solid rgba(255, 255, 255, 0.95) !important;
-    }
-    /* Cupertino Bottom Sheets and Modals */
-    html[data-design-mode="cupertino"] .sheet-enter,
-    html[data-design-mode="cupertino"] #nav-drawer-panel,
-    html[data-design-mode="cupertino"] #modal-charge > div:nth-child(2),
-    html[data-design-mode="cupertino"] #modal-sale > div:nth-child(2),
-    html[data-design-mode="cupertino"] #modal-add-card > div:first-child {
-      background: rgba(30, 30, 34, 0.88) !important;
-      backdrop-filter: blur(36px) saturate(200%) !important;
-      -webkit-backdrop-filter: blur(36px) saturate(200%) !important;
-      border-top: 1px solid rgba(255, 255, 255, 0.22) !important;
-      border-radius: 28px 28px 0 0 !important;
-    }
-    html.light[data-design-mode="cupertino"] .sheet-enter,
-    html.light[data-design-mode="cupertino"] #nav-drawer-panel,
-    html.light[data-design-mode="cupertino"] #modal-charge > div:nth-child(2),
-    html.light[data-design-mode="cupertino"] #modal-sale > div:nth-child(2),
-    html.light[data-design-mode="cupertino"] #modal-add-card > div:first-child {
-      background: rgba(248, 248, 252, 0.92) !important;
-      backdrop-filter: blur(36px) saturate(200%) !important;
-      -webkit-backdrop-filter: blur(36px) saturate(200%) !important;
-      border-top: 1px solid rgba(255, 255, 255, 0.95) !important;
-      border-radius: 28px 28px 0 0 !important;
-    }
-    /* Cupertino Dock: Transparent container prevents white rectangle behind detached satellite button */
-    html[data-design-mode="cupertino"] #unified-floating-dock,
-    html.light[data-design-mode="cupertino"] #unified-floating-dock {
-      background: transparent !important;
-      border: none !important;
-      box-shadow: none !important;
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      border-radius: 0 !important;
-      pointer-events: none !important;
-    }
-    html[data-design-mode="cupertino"] #unified-floating-dock > * {
-      pointer-events: auto !important;
-    }
-    html[data-design-mode="cupertino"] .action-pill.expanded {
-      background: rgba(28, 28, 30, 0.8) !important;
-      backdrop-filter: blur(30px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
-      border: 1px solid rgba(255, 255, 255, 0.16) !important;
-      box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.55) !important;
-      border-radius: 9999px !important;
-    }
-    html.light[data-design-mode="cupertino"] .action-pill.expanded {
-      background: rgba(255, 255, 255, 0.84) !important;
-      backdrop-filter: blur(30px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(30px) saturate(190%) !important;
-      border: 1px solid rgba(0, 0, 0, 0.08) !important;
-      box-shadow: 0 14px 35px -4px rgba(0, 0, 0, 0.12) !important;
-      border-radius: 9999px !important;
-    }
-    html[data-design-mode="cupertino"] .dock-satellite-btn.collapsed,
-    html.light[data-design-mode="cupertino"] .dock-satellite-btn.collapsed {
-      background: #F47A21 !important;
-      box-shadow: 0 10px 24px -4px rgba(244, 122, 33, 0.48), 0 2px 6px rgba(0, 0, 0, 0.2) !important;
-      border: 1px solid rgba(255, 255, 255, 0.25) !important;
-      border-radius: 9999px !important;
-      isolation: isolate !important;
-    }
-    html[data-design-mode="cupertino"] .dock-satellite-btn.collapsed:active,
-    html.light[data-design-mode="cupertino"] .dock-satellite-btn.collapsed:active {
-      transform: scale(0.92) !important;
-    }
-    html[data-design-mode="cupertino"] .dock-satellite-btn.expanded {
-      background: rgba(28, 28, 30, 0.85) !important;
-      backdrop-filter: blur(28px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-      border: 1px solid rgba(255, 255, 255, 0.18) !important;
-      border-radius: 9999px !important;
-      box-shadow: 0 16px 36px -6px rgba(0, 0, 0, 0.6) !important;
-    }
-    html.light[data-design-mode="cupertino"] .dock-satellite-btn.expanded {
-      background: rgba(255, 255, 255, 0.88) !important;
-      backdrop-filter: blur(28px) saturate(190%) !important;
-      -webkit-backdrop-filter: blur(28px) saturate(190%) !important;
-      border: 1px solid rgba(0, 0, 0, 0.1) !important;
-      border-radius: 9999px !important;
-      box-shadow: 0 14px 32px -4px rgba(0, 0, 0, 0.14) !important;
-    }
-    html[data-design-mode="cupertino"] #mb-select-all-btn,
-    html.light[data-design-mode="cupertino"] #mb-select-all-btn {
-      color: #34C759 !important;
-      font-weight: 600 !important;
-    }
-
     /* Light Mode Material Design 2026 Lock Screen Parity */
     [data-theme="light"] #vault-lock-screen,
     html.light #vault-lock-screen {
@@ -4397,33 +4230,6 @@
                 <span>Light</span>
               </button>
             </div>
-          </div>
-        </div>
-
-        <!-- Section: Frontend Design View Switcher (End-to-End Switchable) -->
-        <div>
-          <div class="text-[10px] uppercase font-bold tracking-wider text-[var(--theme-text-sub)] px-2 mb-1.5 flex items-center justify-between">
-            <span>Frontend Design View</span>
-            <span id="drawer-design-active-label" class="text-[9px] font-mono font-bold text-emerald-400">Default</span>
-          </div>
-          <div class="rounded-2xl bg-[var(--theme-card-bg)] border border-[var(--theme-border)] p-1.5 shadow-sm space-y-1">
-            <!-- 1. Default Mode (Native Unchanged) -->
-            <button onclick="setDesignMode('default')" id="btn-design-default" class="w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold transition-all flex items-center justify-between bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 spring-press">
-              <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                <span>Default</span>
-              </div>
-              <span class="text-[10px] opacity-75 font-normal">Original</span>
-            </button>
-
-            <!-- 2. Cupertino iOS (Apple HIG & Glassmorphism) -->
-            <button onclick="setDesignMode('cupertino')" id="btn-design-cupertino" class="w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold transition-all flex items-center justify-between text-[var(--theme-text-muted)] hover:text-[var(--theme-text-main)] hover:bg-[var(--theme-card-subtle)] border border-transparent spring-press">
-              <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-blue-400"></span>
-                <span>Cupertino iOS</span>
-              </div>
-              <span class="text-[10px] opacity-75 font-normal">Apple Glass</span>
-            </button>
           </div>
         </div>
 
@@ -10666,79 +10472,6 @@
       }
     }
 
-    /* --- FRONTEND DESIGN SYSTEM SWITCHER --- */
-    function setDesignMode(mode) {
-      const validModes = ['default', 'cupertino'];
-      const targetMode = validModes.includes(mode) ? mode : 'default';
-
-      if (targetMode === 'default') {
-        document.documentElement.removeAttribute('data-design-mode');
-      } else {
-        document.documentElement.setAttribute('data-design-mode', targetMode);
-      }
-
-      try {
-        localStorage.setItem('rupay_design_mode', targetMode);
-      } catch(e) {}
-
-      updateDesignModeDrawerUI(targetMode);
-
-      const labels = {
-        'default': 'Default',
-        'cupertino': 'Cupertino iOS'
-      };
-
-      showToast(`Switched interface to ${labels[targetMode]}!`);
-    }
-
-    function updateDesignModeDrawerUI(activeMode) {
-      const mode = activeMode || (document.documentElement.getAttribute('data-design-mode') || 'default');
-      const activeLabel = document.getElementById('drawer-design-active-label');
-      if (activeLabel) {
-        const labels = {
-          'default': 'Default',
-          'cupertino': 'Cupertino iOS'
-        };
-        activeLabel.textContent = labels[mode] || 'Default';
-      }
-
-      ['default', 'cupertino'].forEach(m => {
-        const btn = document.getElementById(`btn-design-${m}`);
-        if (!btn) return;
-        if (m === mode) {
-          btn.className = 'w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold transition-all flex items-center justify-between bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 spring-press';
-        } else {
-          btn.className = 'w-full px-2.5 py-1.5 rounded-xl text-left text-xs font-bold transition-all flex items-center justify-between text-[var(--theme-text-muted)] hover:text-[var(--theme-text-main)] hover:bg-[var(--theme-card-subtle)] border border-transparent spring-press';
-        }
-      });
-    }
-
-    function initDesignMode() {
-      let saved = 'default';
-      try {
-        const stored = localStorage.getItem('rupay_design_mode');
-        if (stored && ['default', 'cupertino'].includes(stored)) {
-          saved = stored;
-        }
-      } catch(e) {}
-      const validModes = ['default', 'cupertino'];
-      try {
-        const urlParams = new URLSearchParams(window.location.search);
-        const urlMode = urlParams.get('design_mode');
-        if (urlMode && validModes.includes(urlMode.toLowerCase())) {
-          saved = urlMode.toLowerCase();
-          try { localStorage.setItem('rupay_design_mode', saved); } catch(e) {}
-        }
-      } catch(e) {}
-      const targetMode = validModes.includes(saved) ? saved : 'default';
-      if (targetMode === 'default') {
-        document.documentElement.removeAttribute('data-design-mode');
-      } else {
-        document.documentElement.setAttribute('data-design-mode', targetMode);
-      }
-      updateDesignModeDrawerUI(targetMode);
-    }
-
     /* --- NAVIGATION DRAWER (VARIATION 1: iOS NATIVE GROUPED INSET) --- */
     function openNavDrawer() {
       const backdrop = document.getElementById('nav-drawer-backdrop');
@@ -10751,7 +10484,6 @@
         sheetCount.textContent = `${total} vouchers synced`;
       }
       updateDrawerCardCount();
-      updateDesignModeDrawerUI();
 
       backdrop.classList.remove('hidden');
       requestAnimationFrame(() => {
@@ -18117,7 +17849,7 @@
 
       // 0b. Restore cached Frontend Design System Mode
       try {
-        initDesignMode();
+        try { document.documentElement.removeAttribute('data-design-mode'); localStorage.removeItem('rupay_design_mode'); } catch(e) {}
       } catch(e) {}
 
       // 1b. Restore last viewed Brand tab and filter continuity BEFORE L1/crypto paint
