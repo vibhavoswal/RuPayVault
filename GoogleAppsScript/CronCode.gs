@@ -264,7 +264,8 @@ function parseISTTimestampMs(val) {
 }
 
 const RUPAY_INCOME_HEADERS = [
-  "Title", "Date", "Price", "Buyer", "RuPay Account Number", "RuPay Account Email", "Card"
+  "Title", "Date", "Price", "Buyer", "RuPay Account Number", "RuPay Account Email", "Card",
+  "Payment_Status", "Fulfillment_Status"
 ];
 
 function stripBareBuyerPrefix(val) {
@@ -2631,6 +2632,8 @@ function parseSheetsIntoResult(sheetItems, sheetUrl) {
           rupayAccountNumber: parsedInc.rupayAccountNumber,
           rupayAccountEmail: parsedInc.rupayAccountEmail,
           card: parsedInc.card,
+          paymentStatus: String(r[7] || "PAID").trim().toUpperCase() || "PAID",
+          fulfillmentStatus: String(r[8] || "").trim().toUpperCase(),
           comments: parsedInc.buyer,
           account: parsedInc.account,
           year: normDate.year,
@@ -6731,6 +6734,8 @@ function doPost(e) {
     try {
       const ACTION_PARTITIONS = {
         SAVE_CARD: ['CORE'],
+        SET_BENEFIT_STATUS: ['CORE'],
+        UPSERT_SALE: ['INCOME', 'CORE'],
         SAVE_BANK_ACCOUNT_FIELD: ['BANKS'],
         BLOCK_CARD: ['CORE'],
         BLOCK_AND_REPLACE_CARD: ['CORE'],
@@ -7468,40 +7473,63 @@ function doPost(e) {
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 5. Save Card (Add or Update in "Active Cards" tab with fallback to legacy "Cards")
+    // 5. Save Card (Hardened: lookup by rowIndex, oldCardNumber/cardNumber/last4, OR bank+oldCardName/cardName)
     if (data.action === "SAVE_CARD") {
       const aSheet = ss.getSheetByName("Active Cards");
       const card = data.card || data;
-      const targetCardNum = String(card.cardNumber || card.last4 || card.id || '').replace(/['\s]/g, '').trim();
-      let updated = false;
+      const lookupNum = String(card.oldCardNumber || card.cardNumber || card.last4 || card.id || '').replace(/\D/g, '').trim();
+      const newCardNum = card.cardNumber !== undefined ? String(card.cardNumber || '').replace(/\D/g, '').trim() : null;
+      const lookupBank = String(card.oldBank || card.bank || '').trim().toLowerCase();
+      const lookupName = String(card.oldCardName || card.oldName || card.cardName || card.name || card.nick || '').trim().toLowerCase();
+      let updatedRow = -1;
 
-      if (aSheet && targetCardNum) {
+      if (aSheet) {
         const aRows = aSheet.getDataRange().getValues();
-        for (let i = 1; i < aRows.length; i++) {
-          const rowCardNum = String(aRows[i][4] || '').replace(/['\s]/g, '').trim();
-          if (rowCardNum === targetCardNum || (targetCardNum.length === 4 && rowCardNum.endsWith(targetCardNum))) {
-            if (card.bank) aSheet.getRange(i + 1, 1).setValue(String(card.bank));
-            if (card.cardType || card.type) aSheet.getRange(i + 1, 2).setValue(String(card.cardType || card.type));
-            if (card.status) aSheet.getRange(i + 1, 8).setValue(String(card.status).toUpperCase());
-            if (card.notes !== undefined) aSheet.getRange(i + 1, 9).setValue(String(card.notes));
-            if (card.cardName || card.name || card.nick) aSheet.getRange(i + 1, 3).setValue(String(card.cardName || card.name || card.nick));
-            if (card.linkedAccount !== undefined) aSheet.getRange(i + 1, 4).setValue(card.linkedAccount ? `'${String(card.linkedAccount).replace(/^'/, '')}` : 'NA');
-            if (card.expiry) {
-              const expStr = String(card.expiry);
-              aSheet.getRange(i + 1, 6).setValue(expStr.startsWith("'") ? expStr : `'${expStr}`);
+        const hdr = aRows[0] || [];
+        const luCol = (hdr.indexOf("Last_Updated") !== -1 ? hdr.indexOf("Last_Updated") : 22) + 1;
+        const explicitRow = Number(card.rowIndex || 0);
+        if (explicitRow >= 2 && explicitRow <= aRows.length) {
+          updatedRow = explicitRow;
+        } else {
+          for (let i = 1; i < aRows.length; i++) {
+            const rowBank = String(aRows[i][0] || '').trim().toLowerCase();
+            const rowName = String(aRows[i][2] || '').trim().toLowerCase();
+            const rowCardNum = String(aRows[i][4] || '').replace(/\D/g, '').trim();
+            const numMatch = lookupNum && rowCardNum && (rowCardNum === lookupNum || (lookupNum.length === 4 && rowCardNum.endsWith(lookupNum)));
+            const nameMatch = lookupBank && lookupName && rowBank === lookupBank && rowName === lookupName;
+            if (numMatch || nameMatch) {
+              updatedRow = i + 1;
+              break;
             }
-            if (card.cvv) {
-              const cvvStr = String(card.cvv);
-              aSheet.getRange(i + 1, 7).setValue(cvvStr.startsWith("'") ? cvvStr : `'${cvvStr}`);
-            }
-            aSheet.getRange(i + 1, 23).setValue(formatISTTimestamp(new Date()));
-            updated = true;
-            break;
           }
+        }
+
+        if (updatedRow >= 2) {
+          if (card.bank) aSheet.getRange(updatedRow, 1).setValue(String(card.bank));
+          if (card.cardType || card.type) aSheet.getRange(updatedRow, 2).setValue(String(card.cardType || card.type));
+          if (card.cardName || card.name || card.nick) aSheet.getRange(updatedRow, 3).setValue(String(card.cardName || card.name || card.nick));
+          if (card.linkedAccount !== undefined) {
+            const la = String(card.linkedAccount || '').replace(/^'/, '').trim();
+            aSheet.getRange(updatedRow, 4).setValue(la && la.toUpperCase() !== 'NA' ? "'" + la : 'NA');
+          }
+          if (newCardNum !== null && card.allowNumberEdit !== false) {
+            aSheet.getRange(updatedRow, 5).setValue(newCardNum ? "'" + newCardNum : '');
+          }
+          if (card.expiry !== undefined) {
+            const expStr = String(card.expiry || '').replace(/^'/, '').trim();
+            aSheet.getRange(updatedRow, 6).setValue(expStr ? "'" + expStr : '');
+          }
+          if (card.cvv !== undefined) {
+            const cvvStr = String(card.cvv || '').replace(/^'/, '').trim();
+            aSheet.getRange(updatedRow, 7).setValue(cvvStr ? "'" + cvvStr : '');
+          }
+          if (card.status) aSheet.getRange(updatedRow, 8).setValue(String(card.status).toUpperCase());
+          if (card.notes !== undefined) aSheet.getRange(updatedRow, 9).setValue(String(card.notes));
+          aSheet.getRange(updatedRow, luCol).setValue(formatISTTimestamp(new Date()));
         }
       }
 
-      if (!updated) {
+      if (updatedRow < 2) {
         return ContentService.createTextOutput(JSON.stringify({
           success: false,
           action: "SAVE_CARD",
@@ -7513,7 +7541,145 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         action: "SAVE_CARD",
-        id: targetCardNum
+        rowIndex: updatedRow,
+        id: newCardNum || lookupNum || lookupName
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 5B. Set single benefit cell status in "Active Cards" by header name (preserves hidden columns like Cult_Live_90D)
+    if (data.action === "SET_BENEFIT_STATUS") {
+      const aSheet = ss.getSheetByName("Active Cards");
+      if (!aSheet) return ContentService.createTextOutput(JSON.stringify({ success: false, error: "Active Cards sheet missing" })).setMimeType(ContentService.MimeType.JSON);
+      const benefitKey = String(data.benefitKey || '').trim();
+      const newStatus = String(data.status || '').trim();
+      const lookupNum = String(data.cardNumber || data.last4 || '').replace(/\D/g, '').trim();
+      const lookupBank = String(data.bank || '').trim().toLowerCase();
+      const lookupName = String(data.cardName || data.name || '').trim().toLowerCase();
+      if (!benefitKey || !newStatus) {
+        return ContentService.createTextOutput(JSON.stringify({ success: false, error: "benefitKey and status required" })).setMimeType(ContentService.MimeType.JSON);
+      }
+      const aRows = aSheet.getDataRange().getValues();
+      const hdr = aRows[0] || [];
+      const bColIdx = hdr.indexOf(benefitKey);
+      if (bColIdx < 9) {
+        return ContentService.createTextOutput(JSON.stringify({ success: false, error: "Unknown benefit column: " + benefitKey })).setMimeType(ContentService.MimeType.JSON);
+      }
+      const luCol = (hdr.indexOf("Last_Updated") !== -1 ? hdr.indexOf("Last_Updated") : 22) + 1;
+      let targetRow = -1;
+      for (let i = 1; i < aRows.length; i++) {
+        const rowBank = String(aRows[i][0] || '').trim().toLowerCase();
+        const rowName = String(aRows[i][2] || '').trim().toLowerCase();
+        const rowCardNum = String(aRows[i][4] || '').replace(/\D/g, '').trim();
+        const numMatch = lookupNum && rowCardNum && (rowCardNum === lookupNum || (lookupNum.length === 4 && rowCardNum.endsWith(lookupNum)));
+        const nameMatch = lookupBank && lookupName && rowBank === lookupBank && rowName === lookupName;
+        if (numMatch || nameMatch) { targetRow = i + 1; break; }
+      }
+      if (targetRow < 2) {
+        return ContentService.createTextOutput(JSON.stringify({ success: false, error: "Card not found in Active Cards" })).setMimeType(ContentService.MimeType.JSON);
+      }
+      aSheet.getRange(targetRow, bColIdx + 1).setValue(newStatus);
+      aSheet.getRange(targetRow, luCol).setValue(formatISTTimestamp(new Date()));
+      SpreadsheetApp.flush();
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true, action: "SET_BENEFIT_STATUS", rowIndex: targetRow, benefitKey: benefitKey, status: newStatus
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 5C. Idempotent UPSERT_SALE for Quarterly Tracker (Cult.fit & Amazon Prime payment/fulfillment states)
+    if (data.action === "UPSERT_SALE") {
+      let incSheet = ss.getSheetByName("RuPay Income");
+      if (!incSheet) {
+        incSheet = ss.insertSheet("RuPay Income");
+        incSheet.appendRow(RUPAY_INCOME_HEADERS);
+        incSheet.setFrozenRows(1);
+      } else {
+        // Ensure H:I headers exist without disturbing A:G
+        if (incSheet.getRange(1, 8).getValue() === "") incSheet.getRange(1, 8).setValue("Payment_Status");
+        if (incSheet.getRange(1, 9).getValue() === "") incSheet.getRange(1, 9).setValue("Fulfillment_Status");
+      }
+
+      const benefitKey = String(data.benefitKey || '').trim();
+      const title = String(data.title || (benefitKey === 'Cult_Elite_1M' ? 'Cult Fit' : (benefitKey === 'Amazon_Prime' ? 'Amazon Prime' : benefitKey))).trim();
+      const priceNum = Number(data.price || 0);
+      const buyer = stripBareBuyerPrefix(String(data.buyer || '').trim());
+      const accNum = String(data.rupayAccountNumber || data.phone || '').replace(/^'/, '').trim();
+      const accEmail = String(data.rupayAccountEmail || data.email || '').trim();
+      const cardLabel = String(data.card || '').trim();
+      const cardLast4 = String(data.last4 || cardLabel).replace(/\D/g, '').slice(-4);
+      const paymentStatus = data.paymentReceived === false ? 'UNPAID' : 'PAID';
+      const fulfillmentStatus = benefitKey === 'Cult_Elite_1M' ? (data.voucherFulfilled ? 'FULFILLED' : 'PENDING') : 'FULFILLED';
+
+      // Accept YYYY-MM-DD or DD/MM/YY
+      let rawDate = String(data.date || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+        const dp = rawDate.split('-');
+        rawDate = dp[2] + '/' + dp[1] + '/' + dp[0].slice(-2);
+      }
+      const comp = parseDateComponents(rawDate) || parseDateComponents(Utilities.formatDate(new Date(), "GMT+05:30", "dd/MM/yy"));
+      const cellDateValue = new Date(Date.UTC(comp.year, comp.month - 1, comp.day, 6, 30, 0));
+      const targetQ = Math.floor((comp.month - 1) / 3) + 1;
+      const targetY = comp.year;
+
+      const rows = incSheet.getDataRange().getValues();
+      let matchRow = -1;
+      const explicitIdx = Number(data.sheetRowIndex || 0);
+      if (explicitIdx >= 1 && explicitIdx < rows.length) {
+        matchRow = explicitIdx + 1;
+      } else if (cardLast4) {
+        const normBrand = title.toLowerCase().replace(/\s+/g, '');
+        for (let i = 1; i < rows.length; i++) {
+          const rTitle = String(rows[i][0] || '').toLowerCase().replace(/\s+/g, '');
+          const rCard = String(rows[i][6] || '').replace(/\D/g, '');
+          if (!rCard.endsWith(cardLast4)) continue;
+          const brandOk = (normBrand.includes('cult') && rTitle.includes('cult')) ||
+                          (normBrand.includes('prime') && rTitle.includes('prime')) ||
+                          (rTitle === normBrand);
+          if (!brandOk) continue;
+          const nd = normalizeSheetDateDDMMYY(rows[i][1]);
+          const dc = parseDateComponents(nd.dateStr);
+          if (dc && dc.year === targetY && (Math.floor((dc.month - 1) / 3) + 1) === targetQ) {
+            matchRow = i + 1;
+            break;
+          }
+        }
+      }
+
+      const rowVals = [title, cellDateValue, Math.abs(priceNum), buyer, accNum ? "'" + accNum : '', accEmail, cardLabel, paymentStatus, fulfillmentStatus];
+      if (matchRow >= 2) {
+        incSheet.getRange(matchRow, 1, 1, 9).setValues([rowVals]);
+      } else {
+        incSheet.appendRow(rowVals);
+        matchRow = incSheet.getLastRow();
+      }
+
+      // Sync Active Cards benefit flag by header name
+      if (benefitKey && cardLast4) {
+        const aSheet = ss.getSheetByName("Active Cards");
+        if (aSheet) {
+          const aRows = aSheet.getDataRange().getValues();
+          const hdr = aRows[0] || [];
+          const bColIdx = hdr.indexOf(benefitKey);
+          const luCol = (hdr.indexOf("Last_Updated") !== -1 ? hdr.indexOf("Last_Updated") : 22) + 1;
+          if (bColIdx >= 9) {
+            for (let i = 1; i < aRows.length; i++) {
+              const rc = String(aRows[i][4] || '').replace(/\D/g, '');
+              if (rc.endsWith(cardLast4)) {
+                aSheet.getRange(i + 1, bColIdx + 1).setValue(data.resetToPending ? 'Unredeemed' : 'Redeemed');
+                aSheet.getRange(i + 1, luCol).setValue(formatISTTimestamp(new Date()));
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      SpreadsheetApp.flush();
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        action: "UPSERT_SALE",
+        sheetRowIndex: matchRow - 1,
+        paymentStatus: paymentStatus,
+        fulfillmentStatus: fulfillmentStatus
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
