@@ -70,6 +70,11 @@ const CANONICAL_BRAND_TABS = new Set([
   "Thyrocare", "Uber", "Decathlon", "SwiggyOne", "ITC", "Misc"
 ]);
 
+// Brands that bypass the "New" staging tab (Activity Log) and go directly to their canonical brand tab
+const DIRECT_TO_BRAND_TABS = new Set([
+  "CultFit"
+]);
+
 const PLACEHOLDER_VOUCHER_CODES = new Set([
   "", "-", "NA", "N/A", "PENDING", "PENDING REVALIDATION", "PENDING_REVALIDATION",
   "REVALIDATED", "REVALIDATION_COMPLETED", "DIRECT REDEMPTION", "REDEMPTION PROCESS", "NO CODE"
@@ -1791,8 +1796,41 @@ function recordPendingRevalidation(ss, data) {
   // Hardening against duplicate re-staging: Check if Booking ID already exists in Brand tabs!
   const existingBrandMatch = findRowInBrandTabs(ss, data.bookingId, targetBrand);
   if (existingBrandMatch) {
+    // For direct-to-brand tabs (e.g. CultFit), update unfulfilled rows in place
+    if (DIRECT_TO_BRAND_TABS.has(targetBrand)) {
+      const row = existingBrandMatch.rowData;
+      const curStatus = String(row[7] || '').trim().toUpperCase();
+      const curCode = String(row[1] || '').replace(/^'/, '').trim();
+      if (curStatus === "ACTIVE" && !isPlaceholderVoucherCode(curCode)) {
+        return false;
+      }
+      let changed = false;
+      if (curCode !== "Pending revalidation") {
+        existingBrandMatch.sheet.getRange(existingBrandMatch.rowIndex, 2).setValue("'Pending revalidation");
+        changed = true;
+      }
+      if (curStatus !== "PENDING_REVALIDATION") {
+        existingBrandMatch.sheet.getRange(existingBrandMatch.rowIndex, 8).setValue("PENDING_REVALIDATION");
+        changed = true;
+      }
+      return changed;
+    }
     // Already approved to brand tab! Do not re-stage in "New".
     return;
+  }
+
+  // Direct-to-brand tabs (e.g. CultFit) bypass "New" (Activity Log) even if Stage 1 email was missed
+  if (DIRECT_TO_BRAND_TABS.has(targetBrand)) {
+    return recordDirectBrandVoucher(ss, {
+      bookingId: data.bookingId,
+      brand: targetBrand,
+      code: "Pending revalidation",
+      amount: data.amount || 500,
+      dateOfIssue: data.dateOfIssue || "",
+      account: data.account || "",
+      status: "PENDING_REVALIDATION",
+      receivedDate: data.initialDate || data.receivedDate || new Date()
+    });
   }
 
   // 1. Search "New" tab by Booking ID
@@ -1862,8 +1900,23 @@ function recordPendingRevalidation(ss, data) {
  * 2. STAGE 1: RECORD PENDING REDEMPTION DIRECTLY IN "NEW" TAB
  */
 function recordPendingRedemption(ss, data) {
-  if (extractBrand(data.brand, "") === "ITC") {
+  const preBrand = extractBrand(data.brand, "");
+  if (preBrand === "ITC") {
     return false;
+  }
+  // Direct-to-brand tabs (e.g. CultFit) bypass "New" staging tab (Activity Log) completely
+  if (DIRECT_TO_BRAND_TABS.has(preBrand)) {
+    return recordDirectBrandVoucher(ss, {
+      bookingId: data.bookingId,
+      brand: preBrand,
+      code: (data.code && String(data.code).trim().toUpperCase() !== 'PENDING') ? data.code : "Pending",
+      pin: data.pin || "",
+      amount: data.amount || 500,
+      dateOfIssue: data.dateOfIssue || "",
+      account: data.account || "",
+      status: data.status || "PENDING",
+      receivedDate: data.receivedDate || new Date()
+    });
   }
   // Ensure "New" tab exists with standard 12-column schema
   let newSheet = ss.getSheetByName("New");
@@ -1999,7 +2052,11 @@ function recordDirectBrandVoucher(ss, data) {
   const isITC = targetBrand.toUpperCase() === "ITC";
   const valueCell = isITC ? "" : (data.amount || 500);
   const rawCleanCode = String(data.code || "").replace(/^'/, "").trim();
-  const codeVal = (!rawCleanCode || isPlaceholderVoucherCode(rawCleanCode)) ? "'Direct Redemption" : `'${rawCleanCode}`;
+  const isDirectLifecycle = DIRECT_TO_BRAND_TABS.has(targetBrand);
+  const codeVal = (!rawCleanCode || isPlaceholderVoucherCode(rawCleanCode))
+    ? (isDirectLifecycle ? `'${rawCleanCode || "Pending"}` : "'Direct Redemption")
+    : `'${rawCleanCode}`;
+  const statusVal = isDirectLifecycle ? String(data.status || (isPlaceholderVoucherCode(rawCleanCode) ? "PENDING" : "ACTIVE")).toUpperCase() : "ACTIVE";
 
   appendCleanDataRow(brandSheet, [
     cleanBid ? `'${cleanBid}` : "",
@@ -2009,7 +2066,7 @@ function recordDirectBrandVoucher(ss, data) {
     data.dateOfIssue || "",
     data.account || "",
     inheritedCard,
-    "ACTIVE",
+    statusVal,
     formatISTTimestamp(data.receivedDate || new Date()),
     inheritedDisplay
   ]);
@@ -2025,6 +2082,49 @@ function fulfillVoucherCode(ss, data) {
   const resolvedBrand = canonicalBrand !== "Other" ? canonicalBrand : (data.brand || "Unassigned");
   if (MANUAL_VIEW_ONLY_SHEETS.has(resolvedBrand)) {
     return false;
+  }
+
+  // Direct-to-brand tabs (e.g. CultFit) never write to "New" (Activity Log)
+  if (DIRECT_TO_BRAND_TABS.has(resolvedBrand)) {
+    const targetBidDirect = String(data.bookingId || '').replace(/^'/, '').trim().toUpperCase();
+    const rSheetDirect = ss.getSheetByName("Redeemed");
+    if (rSheetDirect) {
+      const rRows = rSheetDirect.getDataRange().getValues();
+      for (let i = 1; i < rRows.length; i++) {
+        const rBid = String(rRows[i][1] || '').replace(/^'/, '').trim().toUpperCase();
+        if (rBid && targetBidDirect && (rBid === targetBidDirect || (rBid.startsWith("RUPS-") && targetBidDirect.includes(rBid)) || (targetBidDirect.startsWith("RUPS-") && rBid.includes(targetBidDirect)))) {
+          return false;
+        }
+      }
+    }
+    const directMatch = findRowInBrandTabs(ss, data.bookingId, resolvedBrand);
+    if (directMatch) {
+      const row = directMatch.rowData;
+      const existingCode = String(row[1] || '').replace(/^'/, '').trim();
+      const existingStatus = String(row[7] || '').trim().toUpperCase();
+      if (existingStatus === "ACTIVE" && !isPlaceholderVoucherCode(existingCode)) {
+        return false; // Already fulfilled and immutable
+      }
+      directMatch.sheet.getRange(directMatch.rowIndex, 2).setValue(`'${data.code}`);
+      if (data.pin) directMatch.sheet.getRange(directMatch.rowIndex, 3).setValue(`'${data.pin}`);
+      if (data.amount && Number(data.amount) > 0) directMatch.sheet.getRange(directMatch.rowIndex, 4).setValue(Number(data.amount));
+      directMatch.sheet.getRange(directMatch.rowIndex, 8).setValue("ACTIVE");
+      directMatch.sheet.getRange(directMatch.rowIndex, 9).setValue(formatISTTimestamp(data.receivedDate || new Date()));
+      directMatch.sheet.getRange(directMatch.rowIndex, 10).setValue(true);
+      return true;
+    }
+    // Stage 1 missed or row still in legacy "New" tab -> route directly to CultFit (and remove any legacy "New" row)
+    return recordDirectBrandVoucher(ss, {
+      bookingId: data.bookingId,
+      brand: resolvedBrand,
+      code: data.code,
+      pin: data.pin || "",
+      amount: data.amount || 500,
+      dateOfIssue: data.dateOfIssue || "",
+      account: data.account || "",
+      status: "ACTIVE",
+      receivedDate: data.receivedDate || new Date()
+    });
   }
 
   let newSheet = ss.getSheetByName("New");
