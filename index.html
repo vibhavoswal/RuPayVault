@@ -1371,6 +1371,28 @@
         border-left: 1px solid rgba(255, 255, 255, 0.08);
         border-right: 1px solid rgba(255, 255, 255, 0.08);
       }
+      /* Manual Desktop View Mode override (toggled from hamburger menu) */
+      html[data-view-mode="desktop"] #mobile-app-container,
+      html[data-view-mode="desktop"] #view-card-manager,
+      html[data-view-mode="desktop"] #view-bank-accounts,
+      html[data-view-mode="desktop"] #view-income-tracker,
+      html[data-view-mode="desktop"] #view-quarterly-tracker {
+        max-width: min(1440px, 100%) !important;
+        border-left: none !important;
+        border-right: none !important;
+        box-shadow: none !important;
+      }
+      html[data-view-mode="desktop"] #unified-floating-dock {
+        max-width: min(1400px, calc(100% - 2rem)) !important;
+      }
+      html[data-view-mode="desktop"] #qt-sheet-panel {
+        max-width: 560px !important;
+        border-radius: 24px !important;
+        margin-bottom: 24px !important;
+      }
+      html[data-view-mode="desktop"] #qt-sheet-scrim {
+        align-items: center !important;
+      }
     }
 
     [data-theme="light"] body,
@@ -4228,6 +4250,18 @@
               </button>
               <button onclick="setThemeMode(false)" id="drawer-btn-light" class="py-1.5 rounded-lg text-xs font-medium text-[var(--theme-text-muted)] transition-all flex items-center justify-center gap-1">
                 <span>Light</span>
+              </button>
+            </div>
+            <div class="flex items-center justify-between text-xs pt-1">
+              <span class="text-[var(--theme-text-muted)] font-medium">View Mode</span>
+              <span class="font-bold text-[#0C8C46]" id="drawer-viewmode-label">Mobile</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[var(--theme-card-subtle)] border border-[var(--theme-border)]">
+              <button onclick="setViewMode('mobile')" id="drawer-btn-mobile" class="py-1.5 rounded-lg text-xs font-bold bg-[#0C8C46] text-white shadow transition-all flex items-center justify-center gap-1">
+                <span>Mobile View</span>
+              </button>
+              <button onclick="setViewMode('desktop')" id="drawer-btn-desktop" class="py-1.5 rounded-lg text-xs font-medium text-[var(--theme-text-muted)] transition-all flex items-center justify-center gap-1">
+                <span>Desktop View</span>
               </button>
             </div>
           </div>
@@ -10470,6 +10504,42 @@
       if (themeMeta) {
         themeMeta.setAttribute('content', state.isDark ? '#141212' : '#ffffff');
       }
+    }
+
+    function setViewMode(mode) {
+      const target = mode === 'desktop' ? 'desktop' : 'mobile';
+      document.documentElement.setAttribute('data-view-mode', target);
+      try { localStorage.setItem('rupay_view_mode', target); } catch (_) {}
+      const lbl = document.getElementById('drawer-viewmode-label');
+      if (lbl) lbl.textContent = target === 'desktop' ? 'Desktop' : 'Mobile';
+      const btnM = document.getElementById('drawer-btn-mobile');
+      const btnD = document.getElementById('drawer-btn-desktop');
+      const actCls = 'py-1.5 rounded-lg text-xs font-bold bg-[#0C8C46] text-white shadow transition-all flex items-center justify-center gap-1';
+      const idleCls = 'py-1.5 rounded-lg text-xs font-medium text-[var(--theme-text-muted)] transition-all flex items-center justify-center gap-1';
+      if (btnM) btnM.className = target === 'mobile' ? actCls : idleCls;
+      if (btnD) btnD.className = target === 'desktop' ? actCls : idleCls;
+      if (state.activeWorkspace === 'quarterly') {
+        if (typeof qtQThumb !== 'undefined' && qtQThumb) qtQThumb.syncToActive(true);
+        if (typeof qtVThumb !== 'undefined' && qtVThumb) qtVThumb.syncToActive(true);
+      }
+      if (typeof showToast === 'function') showToast(`Switched to ${target === 'desktop' ? 'Desktop' : 'Mobile'} View`);
+    }
+
+    function initViewMode() {
+      let saved = 'mobile';
+      try {
+        const st = localStorage.getItem('rupay_view_mode');
+        if (st === 'desktop' || st === 'mobile') saved = st;
+      } catch (_) {}
+      document.documentElement.setAttribute('data-view-mode', saved);
+      const lbl = document.getElementById('drawer-viewmode-label');
+      if (lbl) lbl.textContent = saved === 'desktop' ? 'Desktop' : 'Mobile';
+      const btnM = document.getElementById('drawer-btn-mobile');
+      const btnD = document.getElementById('drawer-btn-desktop');
+      const actCls = 'py-1.5 rounded-lg text-xs font-bold bg-[#0C8C46] text-white shadow transition-all flex items-center justify-center gap-1';
+      const idleCls = 'py-1.5 rounded-lg text-xs font-medium text-[var(--theme-text-muted)] transition-all flex items-center justify-center gap-1';
+      if (btnM) btnM.className = saved === 'mobile' ? actCls : idleCls;
+      if (btnD) btnD.className = saved === 'desktop' ? actCls : idleCls;
     }
 
     /* --- NAVIGATION DRAWER (VARIATION 1: iOS NATIVE GROUPED INSET) --- */
@@ -17850,6 +17920,7 @@
       // 0b. Restore cached Frontend Design System Mode
       try {
         try { document.documentElement.removeAttribute('data-design-mode'); localStorage.removeItem('rupay_design_mode'); } catch(e) {}
+        initViewMode();
       } catch(e) {}
 
       // 1b. Restore last viewed Brand tab and filter continuity BEFORE L1/crypto paint
