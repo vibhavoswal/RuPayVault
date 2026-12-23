@@ -6158,7 +6158,8 @@
 
       // Non-destructive, promotion, and restorative actions (additions, approvals, updates, or undos) must NEVER be quarantined
       const nonQuarantineActions = new Set([
-        'TAG_CARD', 'ADD_CARD', 'ADD_MISC_VOUCHER', 'MARK_REVALIDATED', 'UNDO_MARK_REVALIDATED',
+        'TAG_CARD', 'ADD_CARD', 'SAVE_CARD', 'SET_BENEFIT_STATUS', 'UPSERT_SALE',
+        'ADD_MISC_VOUCHER', 'MARK_REVALIDATED', 'UNDO_MARK_REVALIDATED',
         'RECORD_INCOME_ENTRY', 'UNDO_REDEEM', 'UNMARK_INGESTED_SALE', 'UNMARK_VOUCHER_SALE',
         'RESTORE_DISMISSED_STAGING', 'RESTORE_CLEARED_ACTIVITY', 'RESTORE_CLEARED_REDEEMED',
         'APPROVE_STAGING', 'UNBLOCK_CARD', 'UNDO_BLOCK_AND_REPLACE_CARD'
@@ -18887,10 +18888,12 @@
           throw new Error((res && res.error) || 'Failed to save sale');
         }
       } catch (err) {
+        console.error('[QT UPSERT_SALE error]', err);
         state.income.ledger = prevLedger;
         if (prevBen !== undefined) card.benefits[benefitId] = prevBen;
         renderQuarterlyTracker();
-        qtShowUndo(`Save failed: ${err.message || err}`);
+        const em = String((err && err.message) || err || 'Unknown error');
+        qtShowUndo(`Save failed: ${em}`);
       }
     }
 
