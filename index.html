@@ -2864,7 +2864,10 @@
     [data-theme="light"] .qt-cb-4, html.light .qt-cb-4 { color: #1d4ed8; background: #dbeafe; }
     html[data-view-mode="desktop"] #qt-status-rail,
     html[data-view-mode="desktop"] #qt-benefit-rail,
-    html[data-view-mode="desktop"] #qt-bank-rail { display: none !important; }
+    html[data-view-mode="desktop"] #qt-bank-rail,
+    html[data-view-mode="desktop"] #qt-seg-view,
+    html[data-view-mode="desktop"] #qt-btn-scope,
+    html[data-view-mode="desktop"] .qt-dmx-cards-btn { display: none !important; }
     #qt-sheet-scrim {
       position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.56);
       opacity: 0; pointer-events: none; will-change: opacity;
@@ -18749,7 +18752,10 @@
     })();
 
     function qtSetQuarter(q) { qtSt.quarter = q; renderQuarterlyTracker(); }
-    function qtSetViewMode(m) { qtSt.viewMode = m; renderQuarterlyTracker(); }
+    function qtSetViewMode(m) {
+      qtSt.viewMode = document.documentElement.getAttribute('data-view-mode') === 'desktop' ? 'matrix' : m;
+      renderQuarterlyTracker();
+    }
     function qtToggleSimDrawer() { qtSt.simOpen = !qtSt.simOpen; qtRenderHeaderControls(); }
     function qtSetSimToday(d) {
       qtSt.simToday = d;
@@ -19214,7 +19220,7 @@
             <div class="qt-dmx-shell">
               <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 14px; border-bottom:1px solid var(--qt-sep); font-size:11.5px; color:var(--qt-l3);">
                 <span>${list.length} cards · Sorted by ${escapeHtml(QT_BENEFITS.find(x => x.id === qtSt.sortCol)?.short || 'Cult Elite')}</span>
-                <button class="qt-tap" onclick="qtSetViewMode('cards')" style="border:1px solid var(--qt-sep); background:var(--qt-fill-2); color:var(--qt-l2); height:24px; padding:0 9px; border-radius:7px; font-size:11px; font-weight:600;">Cards View</button>
+                <button class="qt-tap qt-dmx-cards-btn" onclick="qtSetViewMode('cards')" style="border:1px solid var(--qt-sep); background:var(--qt-fill-2); color:var(--qt-l2); height:24px; padding:0 9px; border-radius:7px; font-size:11px; font-weight:600;">Cards View</button>
               </div>
               <div class="qt-dmx-scroll">
                 <table class="qt-dmx">
