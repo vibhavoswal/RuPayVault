@@ -39,9 +39,8 @@
         var urlParams = new URLSearchParams(window.location.search);
         var isDev = urlParams.get('dev_unlock') === 'true' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
         var hasValidToken = !!(token && expiry && Date.now() < expiry);
-        if (!hasValidToken && !isDev) return;
-        var activeToken = hasValidToken ? token : (isDev ? 'dev_token' : '');
-        if (!activeToken) return;
+        if (!hasValidToken) return;
+        var activeToken = token;
         var rawUncomm = localStorage.getItem('rupay_uncommitted_redeems');
         if (rawUncomm) {
           var parsedUncomm = JSON.parse(rawUncomm);
@@ -4631,11 +4630,7 @@
     };
 
     function getSessionToken() {
-      const token = localStorage.getItem('rupay_session_token');
-      if (!token && isDevEnvironment()) {
-        return 'dev_token';
-      }
-      return token || '';
+      return localStorage.getItem('rupay_session_token') || '';
     }
 
     function isDevEnvironment() {
@@ -18143,11 +18138,8 @@
       if (sheetLink) sheetLink.href = activeSheetUrl;
 
       // 2. Initialize security: Priority-First active workspace decryption + parallel sync
-      if (isSessionValid() || isDevUnlock) {
-        if (isDevUnlock) {
-          hideLockScreen();
-        }
-        await unlockVaultDirect(getSessionToken() || 'dev_token');
+      if (isSessionValid()) {
+        await unlockVaultDirect(getSessionToken());
       } else {
         lockVault();
       }
