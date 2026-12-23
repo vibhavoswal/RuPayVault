@@ -2734,6 +2734,69 @@
     #view-quarterly-tracker .st-na, #qt-sheet-scrim .st-na { background: transparent; border-color: var(--qt-sep); border-style: dashed; color: var(--qt-l3); opacity: 0.5; }
 
     /* Interactive 1:1 Pointer Bottom Sheet */
+    /* Desktop Matrix View (exact visual-matrix-prototype layout, live-hydrated) */
+    .qt-dmx-shell { background: var(--qt-card); border: 1px solid var(--qt-sep-strong); border-radius: 16px; overflow: hidden; }
+    .qt-dmx-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table.qt-dmx { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+    table.qt-dmx thead th {
+      position: sticky; top: 0; z-index: 4;
+      background: var(--qt-card); color: var(--qt-l2);
+      font-size: 10.5px; font-weight: 600; padding: 9px 6px;
+      border-bottom: 1px solid var(--qt-sep-strong); text-align: center; white-space: nowrap;
+    }
+    table.qt-dmx thead th.qt-dc-name { text-align: left; padding-left: 14px; min-width: 196px; position: sticky; left: 0; z-index: 6; }
+    table.qt-dmx thead th.qt-dc-acc { width: 68px; }
+    table.qt-dmx thead th.qt-dc-det { text-align: left; min-width: 292px; padding-left: 10px; }
+    table.qt-dmx thead th.is-sort { color: #38bdf8; }
+    table.qt-dmx th .qt-hsub { display: block; font-size: 9.5px; font-weight: 500; opacity: 0.65; margin-top: 1px; font-variant-numeric: tabular-nums; }
+    table.qt-dmx tbody td { padding: 6px 5px; border-bottom: 0.5px solid var(--qt-sep); text-align: center; vertical-align: middle; }
+    table.qt-dmx tbody tr:hover td { background: rgba(255,255,255,0.03); }
+    [data-theme="light"] table.qt-dmx tbody tr:hover td, html.light table.qt-dmx tbody tr:hover td { background: rgba(15,23,42,0.025); }
+    table.qt-dmx td.qt-dc-name {
+      position: sticky; left: 0; z-index: 3; text-align: left; padding: 7px 12px 7px 14px;
+      font-size: 14px; font-weight: 680; letter-spacing: -0.015em; white-space: nowrap;
+      border-right: 0.5px solid var(--qt-sep);
+    }
+    table.qt-dmx td.qt-dc-name.is-mine { background: rgba(10, 132, 255, 0.12); color: #8fd0ff; }
+    table.qt-dmx td.qt-dc-name.is-imperial { background: rgba(20, 184, 166, 0.13); color: #5eead4; }
+    table.qt-dmx td.qt-dc-name.is-addon { background: rgba(191, 90, 242, 0.13); color: #e2b8ff; }
+    [data-theme="light"] table.qt-dmx td.qt-dc-name.is-mine, html.light table.qt-dmx td.qt-dc-name.is-mine { background: rgba(0, 113, 227, 0.08); color: #0055b3; }
+    [data-theme="light"] table.qt-dmx td.qt-dc-name.is-imperial, html.light table.qt-dmx td.qt-dc-name.is-imperial { background: rgba(13, 148, 136, 0.10); color: #0f766e; }
+    [data-theme="light"] table.qt-dmx td.qt-dc-name.is-addon, html.light table.qt-dmx td.qt-dc-name.is-addon { background: rgba(147, 51, 234, 0.09); color: #6b21a8; }
+    table.qt-dmx td.qt-dc-acc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--qt-l2); white-space: nowrap; }
+    table.qt-dmx td.qt-dc-det { text-align: left; padding-left: 10px; white-space: nowrap; }
+    table.qt-dmx tr.qt-sec td {
+      padding: 7px 14px; background: rgba(255,255,255,0.035); border-top: 1px solid var(--qt-sep-strong); border-bottom: 0.5px solid var(--qt-sep);
+      text-align: left; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--qt-l1);
+    }
+    [data-theme="light"] table.qt-dmx tr.qt-sec td, html.light table.qt-dmx tr.qt-sec td { background: #eef0f5; color: #1f2937; }
+    table.qt-dmx tr.qt-subsec td {
+      padding: 3px 14px 3px 24px; background: rgba(255,255,255,0.015); border-bottom: 0.5px solid var(--qt-sep);
+      text-align: left; font-size: 9.5px; font-weight: 600; color: var(--qt-l3);
+    }
+    [data-theme="light"] table.qt-dmx tr.qt-subsec td, html.light table.qt-dmx tr.qt-subsec td { background: #f8f9fb; color: #4b5563; }
+    .qt-sec-cnt { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--qt-fill-2); font-family: ui-monospace, Menlo, monospace; font-size: 9.5px; color: var(--qt-l3); }
+    .qt-dico {
+      width: 28px; height: 26px; border-radius: 8px; border: 1px solid transparent;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+      transition: transform 90ms ease, box-shadow 150ms ease;
+    }
+    .qt-dico:active { transform: scale(0.92); }
+    .qt-cb { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 700; padding: 2px 5px; border-radius: 5px; display: inline-block; letter-spacing: 0.03em; cursor: pointer; transition: box-shadow 180ms ease; }
+    .qt-cb-1 { color: #2dd4bf; background: rgba(45, 212, 191, 0.14); }
+    .qt-cb-2 { color: #fb923c; background: rgba(251, 146, 60, 0.15); }
+    .qt-cb-3 { color: #e879f9; background: rgba(232, 121, 249, 0.14); }
+    .qt-cb-4 { color: #60a5fa; background: rgba(96, 165, 250, 0.15); }
+    [data-theme="light"] .qt-cb-1, html.light .qt-cb-1 { color: #0f766e; background: rgba(13, 148, 136, 0.12); }
+    [data-theme="light"] .qt-cb-2, html.light .qt-cb-2 { color: #c2410c; background: rgba(234, 88, 12, 0.11); }
+    [data-theme="light"] .qt-cb-3, html.light .qt-cb-3 { color: #a21caf; background: rgba(192, 38, 211, 0.10); }
+    [data-theme="light"] .qt-cb-4, html.light .qt-cb-4 { color: #1d4ed8; background: rgba(37, 99, 235, 0.11); }
+    .qt-cdcopy { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 600; color: var(--qt-l1); padding: 2px 5px; border-radius: 5px; cursor: pointer; background: transparent; border: 0; transition: box-shadow 180ms ease; }
+    .qt-cdcopy.copied, .qt-cb.copied { box-shadow: 0 0 0 1.5px #30d158, 0 0 8px rgba(48, 209, 88, 0.45) !important; }
+    .qt-lacc-i { display: inline-flex; align-items: center; gap: 3px; cursor: help; }
+    html[data-view-mode="desktop"] #qt-status-rail,
+    html[data-view-mode="desktop"] #qt-benefit-rail,
+    html[data-view-mode="desktop"] #qt-bank-rail { display: none !important; }
     #qt-sheet-scrim {
       position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.56);
       opacity: 0; pointer-events: none; will-change: opacity;
@@ -10519,6 +10582,8 @@
       if (btnM) btnM.className = target === 'mobile' ? actCls : idleCls;
       if (btnD) btnD.className = target === 'desktop' ? actCls : idleCls;
       if (state.activeWorkspace === 'quarterly') {
+        if (target === 'desktop') qtSt.viewMode = 'matrix';
+        if (typeof renderQuarterlyTracker === 'function') renderQuarterlyTracker();
         if (typeof qtQThumb !== 'undefined' && qtQThumb) qtQThumb.syncToActive(true);
         if (typeof qtVThumb !== 'undefined' && qtVThumb) qtVThumb.syncToActive(true);
       }
@@ -10532,6 +10597,7 @@
         if (st === 'desktop' || st === 'mobile') saved = st;
       } catch (_) {}
       document.documentElement.setAttribute('data-view-mode', saved);
+      if (saved === 'desktop' && typeof qtSt !== 'undefined') qtSt.viewMode = 'matrix';
       const lbl = document.getElementById('drawer-viewmode-label');
       if (lbl) lbl.textContent = saved === 'desktop' ? 'Desktop' : 'Mobile';
       const btnM = document.getElementById('drawer-btn-mobile');
@@ -18978,6 +19044,148 @@
       }
 
       if (qtSt.viewMode === 'matrix') {
+        const isDesktopMode = document.documentElement.getAttribute('data-view-mode') === 'desktop';
+        if (isDesktopMode) {
+          const dmxOrder = ['Kalyan_Jewellers','Spa_Lakme','Cult_Elite_1M','Amazon_Prime','Myntra','Decathlon','Reliance_Digital','BigBasket','Apollo_Pharmacy','Uber','TaxSpanner','Health_Thyrocare'];
+          const dmxDenom = { Kalyan_Jewellers:2000, Spa_Lakme:1500, Cult_Elite_1M:1200, Amazon_Prime:1000, Myntra:500, Decathlon:500, Reliance_Digital:500, BigBasket:250, Apollo_Pharmacy:250, Uber:100, TaxSpanner:2950, Health_Thyrocare:125 };
+          const dmxCols = dmxOrder.map(id => QT_BENEFITS.find(b => b.id === id)).filter(Boolean);
+          const bankOrd = ['PNB Credit','Canara Credit','PNB Debit','Jana SFB','Bank of Baroda','Canara Debit','Union Bank'];
+          const accOrd = { 'PNB Debit': ['6650','7482','8499','6937','6919'], 'Canara Debit': ['9491','2562'] };
+          const holderOrd = ['vibhav','sanjay','aruna','smiti','shakuntala','nishita'];
+          const hIdx = c => {
+            const t = `${c.name || ''} ${c.notes || ''}`.toLowerCase();
+            for (let i = 0; i < holderOrd.length; i++) if (t.includes(holderOrd[i])) return i;
+            return /primary/i.test(t) ? 0 : 99;
+          };
+          const fmtName = c => {
+            const n = String(c.name || 'Card');
+            const isCc = String(c.type || '').toLowerCase().includes('credit');
+            if (isCc && c.bank === 'PNB' && /primary/i.test(n)) return 'PNB › Vibhav Oswal';
+            if (isCc && c.bank === 'PNB' && /sanjay/i.test(n)) return 'PNB › Sanjay Oswal';
+            if (isCc && c.bank === 'PNB' && /aruna/i.test(n)) return 'PNB › Aruna Oswal';
+            if (isCc && c.bank === 'Canara') return 'Canara › Vibhav Oswal';
+            if (c.bank === 'Union Bank') {
+              if (/emperio/i.test(n)) return 'Union › Vibhav Oswal';
+              if (/sanjay/i.test(n)) return 'Union › Sanjay Oswal';
+              if (/aruna/i.test(n)) return 'Union › Aruna Oswal';
+              if (/shakuntala/i.test(n)) return 'Union › Shakuntala Oswal';
+            }
+            if (c.bank === 'Bank of Baroda') {
+              if (/vibhav/i.test(n)) return 'BoB › Vibhav Oswal';
+              if (/sanjay/i.test(n)) return 'BoB › Sanjay Oswal';
+              if (/aruna/i.test(n)) return 'BoB › Aruna Oswal';
+              if (/smiti/i.test(n)) return 'BoB › Smiti Oswal';
+              if (/shakuntala/i.test(n)) return 'BoB › Shakuntala Oswal';
+            }
+            return n;
+          };
+          const toneCls = c => {
+            const t = `${c.name || ''} ${c.notes || ''}`.toLowerCase();
+            if (/\b(sanjay|aruna|smiti|shakuntala|nishita|add\s*on)\b/.test(t)) return 'is-addon';
+            if (/imperial/i.test(c.name || '')) return 'is-imperial';
+            return 'is-mine';
+          };
+          const accType = c => {
+            if (c.bank === 'PNB') return 'Elite Executive';
+            if (c.bank === 'Canara') return String(c.linkedAccount || '').replace(/\D/g,'').slice(-4) === '2562' ? 'Crest Savings' : 'Basic Savings';
+            if (c.bank === 'Union Bank') return /emperio/i.test(c.name || '') ? 'Emperio' : 'HNI Prime';
+            return 'Savings';
+          };
+          const bMap = new Map();
+          list.forEach(item => {
+            const c = item.c;
+            const bg = String(c.type || '').toLowerCase().includes('credit') ? `${c.bank} Credit`
+              : (c.bank === 'PNB' ? 'PNB Debit' : (c.bank === 'Canara' ? 'Canara Debit' : (c.bank || 'Other')));
+            if (!bMap.has(bg)) bMap.set(bg, []);
+            bMap.get(bg).push(item);
+          });
+          const groups = Array.from(bMap.entries()).sort((a, b) => {
+            const ia = bankOrd.indexOf(a[0]), ib = bankOrd.indexOf(b[0]);
+            if (ia !== -1 && ib !== -1) return ia - ib;
+            if (ia !== -1) return -1; if (ib !== -1) return 1;
+            return a[0].localeCompare(b[0]);
+          }).map(([bankName, items]) => {
+            const aMap = new Map();
+            items.forEach(it => {
+              const ak = String(it.c.type || '').toLowerCase().includes('credit') ? '' : String(it.c.linkedAccount || '').replace(/\D/g,'').slice(-4);
+              if (!aMap.has(ak)) aMap.set(ak, []);
+              aMap.get(ak).push(it);
+            });
+            const ord = accOrd[bankName] || [];
+            const subs = Array.from(aMap.entries()).sort((a, b) => {
+              const ia = ord.indexOf(a[0]), ib = ord.indexOf(b[0]);
+              if (ia !== -1 && ib !== -1) return ia - ib;
+              if (ia !== -1) return -1; if (ib !== -1) return 1;
+              return a[0].localeCompare(b[0]);
+            }).map(([acc, rows]) => {
+              rows.sort((x, y) => hIdx(x.c) - hIdx(y.c));
+              const lbl = bankName === 'PNB Debit' ? `Elite Executive: Acc #${ord.indexOf(acc) + 1}` : (rows[0] ? accType(rows[0].c) : '');
+              return { acc, lbl, rows };
+            });
+            const multi = subs.length > 1 && subs.some(s => s.rows.length > 1);
+            if (!multi) {
+              const flat = items.slice().sort((x, y) => hIdx(x.c) - hIdx(y.c));
+              return { bankName, total: items.length, multi: false, subs: [{ acc: '', lbl: '', rows: flat }] };
+            }
+            return { bankName, total: items.length, multi: true, subs };
+          });
+          const panHtml = c => {
+            const d = String(c.cardNumber || '').replace(/\D/g, '');
+            if (!d) return `<span style="color:var(--qt-l3); font-size:11.5px;">Pending card #</span>`;
+            const blocks = d.match(/.{1,4}/g) || [d];
+            const bSpan = blocks.map((b, i) => `<span class="qt-cb qt-cb-${(i % 4) + 1}" onclick="event.stopPropagation(); navigator.clipboard?.writeText('${d}'); this.parentElement.querySelectorAll('.qt-cb').forEach(el=>{el.classList.add('copied');setTimeout(()=>el.classList.remove('copied'),240);});">${escapeHtml(b)}</span>`).join(' ');
+            const cvv = String(c.cvv || '');
+            const exp = String(c.expiry || '');
+            return `<span style="display:inline-flex; align-items:center; gap:5px;">
+              <span>${bSpan}</span>
+              ${cvv ? `<button type="button" class="qt-cdcopy" onclick="event.stopPropagation(); navigator.clipboard?.writeText('${escapeJsAttr(cvv)}'); this.classList.add('copied'); setTimeout(()=>this.classList.remove('copied'),240);">${escapeHtml(cvv)}</button>` : ''}
+              ${exp ? `<button type="button" class="qt-cdcopy" onclick="event.stopPropagation(); navigator.clipboard?.writeText('${escapeJsAttr(exp)}'); this.classList.add('copied'); setTimeout(()=>this.classList.remove('copied'),240);">${escapeHtml(exp)}</button>` : ''}
+            </span>`;
+          };
+          wrap.innerHTML = `
+            <div class="qt-dmx-shell">
+              <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 14px; border-bottom:1px solid var(--qt-sep); font-size:11.5px; color:var(--qt-l3);">
+                <span>${list.length} cards · Sorted by ${escapeHtml(QT_BENEFITS.find(x => x.id === qtSt.sortCol)?.short || 'Cult Elite')}</span>
+                <button class="qt-tap" onclick="qtSetViewMode('cards')" style="border:1px solid var(--qt-sep); background:var(--qt-fill-2); color:var(--qt-l2); height:24px; padding:0 9px; border-radius:7px; font-size:11px; font-weight:600;">Cards View</button>
+              </div>
+              <div class="qt-dmx-scroll">
+                <table class="qt-dmx">
+                  <thead>
+                    <tr>
+                      <th class="qt-dc-name">Card Name</th>
+                      <th class="qt-dc-acc">A/c</th>
+                      <th class="qt-dc-det">Card Details</th>
+                      ${dmxCols.map(b => `<th class="${qtSt.sortCol === b.id ? 'is-sort' : ''}" onclick="qtSetSortCol('${b.id}')" style="cursor:pointer;">${escapeHtml(b.short)}<span class="qt-hsub">₹${(dmxDenom[b.id] || 0).toLocaleString('en-IN')}</span></th>`).join('')}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${groups.map(grp => `
+                      <tr class="qt-sec"><td colspan="${dmxCols.length + 3}">${escapeHtml(grp.bankName)}<span class="qt-sec-cnt">${grp.total}</span></td></tr>
+                      ${grp.subs.map(sub => `
+                        ${grp.multi && sub.acc ? `<tr class="qt-subsec"><td colspan="${dmxCols.length + 3}">└ ${escapeHtml(sub.acc)} · ${escapeHtml(sub.lbl)}</td></tr>` : ''}
+                        ${sub.rows.map(({ c, rawIdx }) => {
+                          const isCc = String(c.type || '').toLowerCase().includes('credit');
+                          const lacc = isCc ? '' : String(c.linkedAccount || '').replace(/\D/g,'').slice(-4);
+                          const accHtml = lacc ? `<span class="qt-lacc-i" title="${escapeHtml(accType(c))}">${escapeHtml(lacc)}<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="opacity:0.55;"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg></span>` : '';
+                          return `<tr>
+                            <td class="qt-dc-name ${toneCls(c)}">${escapeHtml(fmtName(c))}</td>
+                            <td class="qt-dc-acc">${accHtml}</td>
+                            <td class="qt-dc-det">${panHtml(c)}</td>
+                            ${dmxCols.map(b => {
+                              const cell = qtEvaluateCell(c, b.id);
+                              if (cell.cls === 'st-na') return `<td><span style="color:var(--qt-l3); opacity:0.35;">—</span></td>`;
+                              return `<td><button type="button" class="qt-dico ${cell.cls}" onclick="qtOpenCellSheet(${rawIdx}, '${b.id}', this)" title="${escapeHtml((c.name || 'Card') + ' · ' + b.name + ' — ' + cell.badge)}" aria-label="${escapeHtml((c.name || 'Card') + ' ' + b.name + ' ' + cell.badge)}">${qtStateSvg(cell.cls)}</button></td>`;
+                            }).join('')}
+                          </tr>`;
+                        }).join('')}
+                      `).join('')}
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>`;
+          return;
+        }
         const wideCls = (qtSt.expandedMatrix || qtSt.showAllCols) ? 'wide' : '';
         wrap.innerHTML = `
           <div class="qt-matrix-shell">
