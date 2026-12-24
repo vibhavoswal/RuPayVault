@@ -2880,6 +2880,20 @@
     html[data-view-mode="desktop"] #qt-seg-quarter { width: 280px !important; flex: 0 0 280px !important; }
     html[data-view-mode="desktop"] #qt-scroll-body { padding: 8px 12px 12px !important; gap: 8px !important; overflow: hidden !important; }
     html[data-view-mode="desktop"] #qt-search-row { display: none !important; }
+    html[data-view-mode="desktop"] #qt-dmx-edit-wrap { display: inline-flex !important; }
+    #qt-dmx-edit-wrap { display: none; align-items: center; gap: 7px; cursor: pointer; user-select: none; font-size: 12px; font-weight: 600; color: var(--qt-l1); white-space: nowrap; }
+    .qt-ie-inp {
+      height: 26px; padding: 0 6px; border-radius: 6px;
+      border: 1px solid var(--qt-sep-strong); background: var(--qt-canvas); color: var(--qt-l1);
+      font-size: 12px; font-weight: 600; outline: none;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .qt-ie-inp:focus { border-color: #0a84ff; box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.22); }
+    .qt-ie-pan { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; width: 162px; letter-spacing: 0.04em; }
+    .qt-ie-cvv { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; width: 46px; text-align: center; }
+    .qt-ie-exp { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; width: 58px; text-align: center; }
+    .qt-ie-name { width: 158px; }
+    .qt-ie-acc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; width: 64px; padding: 0 3px; }
     html[data-view-mode="desktop"] #qt-dmx-search-slot { display: flex !important; }
     #qt-dmx-search-slot { display: none; align-items: center; gap: 7px; flex: 0 1 260px; height: 32px; background: var(--qt-fill); border-radius: 9px; padding: 0 10px; }
     #qt-sheet-scrim {
@@ -3865,6 +3879,12 @@
         <button class="qt-seg-btn qt-tap" data-q="Q3" onclick="qtSetQuarter('Q3')">Q3 · Jul–Sep</button>
         <button class="qt-seg-btn qt-tap" data-q="Q4" onclick="qtSetQuarter('Q4')">Q4 · Oct–Dec</button>
       </div>
+
+      <label id="qt-dmx-edit-wrap">
+        <input type="checkbox" id="qt-chk-edit" onchange="qtToggleGlobalEdit(this.checked)" style="width:14px; height:14px; accent-color:#0a84ff; cursor:pointer; margin:0;" />
+        <span>Edit mode</span>
+        <span id="qt-autosave-pill" style="font-size:11px; font-weight:700; color:#30d158; opacity:0; transition:opacity 180ms ease;">Saved</span>
+      </label>
 
       <div id="qt-dmx-search-slot">
         <svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0" style="color:var(--qt-l3);" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
@@ -18774,6 +18794,67 @@
       qtSt.viewMode = document.documentElement.getAttribute('data-view-mode') === 'desktop' ? 'matrix' : m;
       renderQuarterlyTracker();
     }
+    const qtEditTimers = {};
+    const qtEditOrig = {};
+    function qtToggleGlobalEdit(on) {
+      qtSt.globalEdit = !!on;
+      const chk = document.getElementById('qt-chk-edit');
+      if (chk) chk.checked = qtSt.globalEdit;
+      qtRenderContent();
+    }
+    function qtFlashSaved(ok = true, errMsg = '') {
+      const pill = document.getElementById('qt-autosave-pill');
+      if (pill) {
+        pill.textContent = ok ? 'Saved' : 'Error';
+        pill.style.color = ok ? '#30d158' : '#ff453a';
+        pill.style.opacity = '1';
+        clearTimeout(qtFlashSaved._t);
+        qtFlashSaved._t = setTimeout(() => { pill.style.opacity = '0'; }, 1400);
+      }
+      if (!ok && errMsg) qtShowUndo(`Save failed: ${errMsg}`, false);
+    }
+    function qtQueueCardEdit(rawIdx, field, val) {
+      const card = (state.cards || [])[rawIdx];
+      if (!card) return;
+      if (!qtEditOrig[rawIdx]) {
+        qtEditOrig[rawIdx] = {
+          name: card.name, linkedAccount: card.linkedAccount,
+          cardNumber: card.cardNumber, cvv: card.cvv, expiry: card.expiry
+        };
+      }
+      const cleanVal = (field === 'cardNumber' || field === 'cvv')
+        ? String(val || '').replace(/\D/g, '')
+        : String(val || '').trim();
+      if (field === 'name' && !cleanVal) return;
+      card[field] = cleanVal;
+      clearTimeout(qtEditTimers[rawIdx]);
+      qtEditTimers[rawIdx] = setTimeout(async () => {
+        const orig = qtEditOrig[rawIdx] || {};
+        delete qtEditOrig[rawIdx];
+        try {
+          const res = await apiFetch('SAVE_CARD', {
+            oldBank: card.bank,
+            oldCardName: orig.name,
+            oldCardNumber: String(orig.cardNumber || '').replace(/\D/g, ''),
+            bank: card.bank,
+            type: card.type,
+            cardName: card.name,
+            linkedAccount: String(card.type || '').toLowerCase().includes('credit') ? 'NA' : (card.linkedAccount || 'NA'),
+            cardNumber: String(card.cardNumber || '').replace(/\D/g, ''),
+            expiry: card.expiry || '',
+            cvv: card.cvv || '',
+            status: card.status || 'ACTIVE',
+            notes: card.notes || ''
+          }, { silent: true });
+          if (!res || !res.success) throw new Error((res && res.error) || 'SAVE_CARD failed');
+          qtFlashSaved(true);
+        } catch (err) {
+          Object.assign(card, orig);
+          qtFlashSaved(false, (err && err.message) || String(err));
+          qtRenderContent();
+        }
+      }, 450);
+    }
     function qtToggleSimDrawer() { qtSt.simOpen = !qtSt.simOpen; qtRenderHeaderControls(); }
     function qtSetSimToday(d) {
       qtSt.simToday = d;
@@ -19278,10 +19359,27 @@
                           const isCc = String(c.type || '').toLowerCase().includes('credit');
                           const lacc = isCc ? '' : String(c.linkedAccount || '').replace(/\D/g,'').slice(-4);
                           const accHtml = lacc ? `<span class="qt-lacc-i" title="${escapeHtml(accType(c))}">${escapeHtml(lacc)}<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style="opacity:0.55;"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg></span>` : '';
+                          const isEd = !!qtSt.globalEdit;
+                          const nameCell = isEd
+                            ? `<input type="text" class="qt-ie-inp qt-ie-name" value="${escapeHtml(c.name || '')}" oninput="qtQueueCardEdit(${rawIdx}, 'name', this.value)" aria-label="Card name" />`
+                            : escapeHtml(fmtName(c));
+                          const accOpts = ['6650','7482','8499','6937','6919','9491','2562'];
+                          if (lacc && !accOpts.includes(lacc)) accOpts.push(lacc);
+                          const accCell = (isEd && !isCc)
+                            ? `<select class="qt-ie-inp qt-ie-acc" onchange="qtQueueCardEdit(${rawIdx}, 'linkedAccount', this.value)" aria-label="Linked account"><option value="NA" ${!lacc?'selected':''}>—</option>${accOpts.map(o => `<option value="${o}" ${lacc===o?'selected':''}>${o}</option>`).join('')}</select>`
+                            : accHtml;
+                          const panDigits = String(c.cardNumber || '').replace(/\D/g, '');
+                          const detCell = isEd
+                            ? `<span style="display:inline-flex; align-items:center; gap:5px;">
+                                <input type="text" class="qt-ie-inp qt-ie-pan" maxlength="19" placeholder="Card number" value="${escapeHtml(panDigits.replace(/(.{4})/g, '$1 ').trim())}" oninput="qtQueueCardEdit(${rawIdx}, 'cardNumber', this.value)" aria-label="Card number" />
+                                <input type="text" class="qt-ie-inp qt-ie-cvv" maxlength="4" placeholder="CVV" value="${escapeHtml(String(c.cvv || ''))}" oninput="qtQueueCardEdit(${rawIdx}, 'cvv', this.value)" aria-label="CVV" />
+                                <input type="text" class="qt-ie-inp qt-ie-exp" maxlength="5" placeholder="MM/YY" value="${escapeHtml(String(c.expiry || ''))}" oninput="qtQueueCardEdit(${rawIdx}, 'expiry', this.value)" aria-label="Expiry" />
+                              </span>`
+                            : panHtml(c);
                           return `<tr>
-                            <td class="qt-dc-name ${toneCls(c)}">${escapeHtml(fmtName(c))}</td>
-                            <td class="qt-dc-acc">${accHtml}</td>
-                            <td class="qt-dc-det">${panHtml(c)}</td>
+                            <td class="qt-dc-name ${toneCls(c)}">${nameCell}</td>
+                            <td class="qt-dc-acc">${accCell}</td>
+                            <td class="qt-dc-det">${detCell}</td>
                             ${dmxCols.map(b => {
                               const cell = qtEvaluateCell(c, b.id);
                               if (cell.cls === 'st-na') return `<td><span style="color:var(--qt-l3); opacity:0.35;">—</span></td>`;
