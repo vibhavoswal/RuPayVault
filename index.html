@@ -18307,7 +18307,8 @@
       { id: 'BigBasket',        short: 'BigBasket',  badge: 'BigB',  name: 'BigBasket Rs.250',        core: false },
       { id: 'Apollo_Pharmacy',  short: 'Apollo',     badge: 'Apol',  name: 'Apollo Pharmacy Rs.250',  core: false },
       { id: 'Kalyan_Jewellers', short: 'Kalyan',     badge: 'Kaly',  name: 'Kalyan Jewellers Rs.2k',  core: false },
-      { id: 'TaxSpanner',       short: 'TaxSpanner', badge: 'Tax',   name: 'TaxSpanner Rs.2,950',     core: false }
+      { id: 'TaxSpanner',       short: 'TaxSpanner', badge: 'Tax',   name: 'TaxSpanner Rs.2,950',     core: false },
+      { id: 'SwiggyOne',        short: 'Swiggy',     badge: 'Swig',  name: 'Swiggy One Rs.1',         core: false }
     ];
 
     function qtVisibleBenefits() {
@@ -18482,7 +18483,7 @@
     function qtGetCadence(tier, benefitId) {
       const standardQ = ['Cult_Live_90D', 'Cult_Elite_1M', 'Spa_Lakme', 'Health_Thyrocare', 'Uber'];
       if (tier === 'pnb_imp') {
-        if (['Cult_Live_90D', 'Myntra', 'Decathlon', 'Reliance_Digital', 'BigBasket', 'Apollo_Pharmacy'].includes(benefitId)) return 'Q';
+        if (['Cult_Live_90D', 'Myntra', 'Decathlon', 'Reliance_Digital', 'BigBasket', 'Apollo_Pharmacy', 'SwiggyOne'].includes(benefitId)) return 'Q';
         if (['Spa_Lakme', 'Kalyan_Jewellers'].includes(benefitId)) return 'H';
         if (['Health_Thyrocare', 'Amazon_Prime', 'TaxSpanner'].includes(benefitId)) return 'Y';
         return null;
@@ -18524,7 +18525,9 @@
       if (!b) return null;
       if (b.includes('cult live') || b.includes('cultlive') || b.includes('live 90')) return 'Cult_Live_90D';
       if (b.includes('times') || b.includes('amazon pay') || b === 'itc') return null;
-      if (b.includes('lakme') || b.includes('lakmé') || b.includes('four fountains') || b.includes('fourfountains') || b.includes('spa')) return 'Spa_Lakme';
+      if (b.includes('taxspanner') || b.includes('tax spanner')) return 'TaxSpanner';
+      if (b.includes('swiggy')) return 'SwiggyOne';
+      if (b.includes('lakme') || b.includes('lakmé') || b.includes('four fountains') || b.includes('fourfountains') || /\bspa\b/.test(b)) return 'Spa_Lakme';
       if (b.includes('thyrocare') || b.includes('health')) return 'Health_Thyrocare';
       if (b.includes('amazon prime') || b.includes('amazonprime') || b.includes('prime') || b.includes('amazon')) return 'Amazon_Prime';
       if (b.includes('cult')) return 'Cult_Elite_1M';
@@ -19314,8 +19317,8 @@
       if (qtSt.viewMode === 'matrix') {
         const isDesktopMode = document.documentElement.getAttribute('data-view-mode') === 'desktop';
         if (isDesktopMode) {
-          const dmxOrder = ['Kalyan_Jewellers','Spa_Lakme','Cult_Elite_1M','Amazon_Prime','Myntra','Decathlon','Reliance_Digital','BigBasket','Apollo_Pharmacy','Uber','TaxSpanner','Health_Thyrocare'];
-          const dmxDenom = { Kalyan_Jewellers:2000, Spa_Lakme:1500, Cult_Elite_1M:1200, Amazon_Prime:1000, Myntra:500, Decathlon:500, Reliance_Digital:500, BigBasket:250, Apollo_Pharmacy:250, Uber:100, TaxSpanner:2950, Health_Thyrocare:125 };
+          const dmxOrder = ['Kalyan_Jewellers','Spa_Lakme','Cult_Elite_1M','Amazon_Prime','Myntra','Decathlon','Reliance_Digital','BigBasket','Apollo_Pharmacy','Uber','TaxSpanner','Health_Thyrocare','SwiggyOne'];
+          const dmxDenom = { Kalyan_Jewellers:2000, Spa_Lakme:1500, Cult_Elite_1M:1200, Amazon_Prime:1000, Myntra:500, Decathlon:500, Reliance_Digital:500, BigBasket:250, Apollo_Pharmacy:250, Uber:100, TaxSpanner:2950, Health_Thyrocare:125, SwiggyOne:1 };
           const dmxCols = dmxOrder.map(id => QT_BENEFITS.find(b => b.id === id)).filter(Boolean);
           const bankOrd = ['PNB Credit','Canara Credit','PNB Debit','Jana SFB','Bank of Baroda','Canara Debit','Union Bank'];
           const accOrd = { 'PNB Debit': ['6650','7482','8499','6937','6919'], 'Canara Debit': ['9491','2562'] };
