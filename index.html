@@ -3910,7 +3910,7 @@
   <!-- Quarterly Tracker Floating Undo Bar -->
   <div id="qt-undo-pill">
     <span id="qt-undo-msg" style="font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Updated</span>
-    <button class="qt-tap" onclick="qtUndoLast()" style="border:0; background:var(--qt-fill); color:var(--qt-green); padding:4px 10px; border-radius:8px; font-size:12px; font-weight:700;">Undo</button>
+    <button id="qt-undo-btn" class="qt-tap" onclick="qtUndoLast()" style="border:0; background:var(--qt-fill); color:var(--qt-green); padding:4px 10px; border-radius:8px; font-size:12px; font-weight:700; flex-shrink:0;">Undo</button>
   </div>
 
   <!-- ======================================================== -->
@@ -18786,14 +18786,16 @@
     }
 
     let qtUndoTimer = null;
-    function qtShowUndo(msg) {
+    function qtShowUndo(msg, showUndoBtn = true) {
       const el = document.getElementById('qt-undo-pill');
       const mEl = document.getElementById('qt-undo-msg');
+      const bEl = document.getElementById('qt-undo-btn');
       if (!el || !mEl) return;
       mEl.textContent = msg;
+      if (bEl) bEl.style.display = showUndoBtn ? '' : 'none';
       el.classList.add('open');
       if (qtUndoTimer) clearTimeout(qtUndoTimer);
-      qtUndoTimer = setTimeout(() => el.classList.remove('open'), 4500);
+      qtUndoTimer = setTimeout(() => el.classList.remove('open'), showUndoBtn ? 4500 : 5200);
     }
 
     function qtClearOverrides() {
@@ -18873,7 +18875,7 @@
       card.benefits[benefitId] = 'Redeemed';
       qtCloseSheet(0);
       renderQuarterlyTracker();
-      qtShowUndo(`Saving ${title} (${paid ? 'Paid' : (fulf ? 'Fulfilled · Unpaid' : 'Unpaid')})...`);
+      qtShowUndo(`Saving ${title} (${paid ? 'Paid' : (fulf ? 'Fulfilled · Unpaid' : 'Unpaid')})...`, false);
 
       try {
         const res = await apiFetch('UPSERT_SALE', {
@@ -18882,7 +18884,7 @@
           sheetRowIndex: sheetRowIndex || 0
         }, { silent: true });
         if (res && res.success) {
-          qtShowUndo(`Saved ${title} · ${paid ? 'Paid' : (fulf ? 'Fulfilled · Unpaid' : 'Unpaid')}`);
+          qtShowUndo(`Saved ${title} · ${paid ? 'Paid' : (fulf ? 'Fulfilled · Unpaid' : 'Unpaid')}`, false);
           if (typeof saveEncryptedIncome === 'function') saveEncryptedIncome(state.income).catch(() => {});
         } else {
           throw new Error((res && res.error) || 'Failed to save sale');
@@ -18893,7 +18895,7 @@
         if (prevBen !== undefined) card.benefits[benefitId] = prevBen;
         renderQuarterlyTracker();
         const em = String((err && err.message) || err || 'Unknown error');
-        qtShowUndo(`Save failed: ${em}`);
+        qtShowUndo(`Save failed: ${em}`, false);
       }
     }
 
@@ -18912,11 +18914,11 @@
           benefitKey: benefitId, status: newStatus
         }, { silent: true });
         if (!res || !res.success) throw new Error((res && res.error) || 'Update failed');
-        qtShowUndo(`${card.name} → ${newStatus}`);
+        qtShowUndo(`${card.name} → ${newStatus}`, false);
       } catch (err) {
         if (prev !== undefined) card.benefits[benefitId] = prev;
         renderQuarterlyTracker();
-        qtShowUndo(`Update failed: ${err.message || err}`);
+        qtShowUndo(`Update failed: ${err.message || err}`, false);
       }
     }
 
