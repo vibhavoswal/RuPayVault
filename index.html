@@ -10706,8 +10706,9 @@
       const sEl = document.getElementById('qt-dmx-search-slot');
       if (!mid || !sub || !qEl) return;
       if (mode === 'desktop') {
+        const vp = document.getElementById('qt-vp-pill');
+        if (eEl && vp && vp.parentElement) vp.parentElement.insertBefore(eEl, vp.nextSibling);
         if (qEl.parentElement !== mid) mid.appendChild(qEl);
-        if (eEl && eEl.parentElement !== mid) mid.appendChild(eEl);
         if (sEl && sEl.parentElement !== mid) mid.appendChild(sEl);
       } else {
         const meta = document.getElementById('qt-subdock-meta');
