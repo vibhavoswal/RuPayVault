@@ -2625,6 +2625,7 @@
       align-items: center;
     }
     #view-quarterly-tracker .qt-seg.q4 { grid-template-columns: repeat(4, 1fr); }
+    #view-quarterly-tracker .qt-seg.q2 { grid-template-columns: repeat(2, 1fr); }
     #view-quarterly-tracker .qt-seg.v2 { grid-template-columns: repeat(2, 1fr); width: 132px; flex-shrink: 0; }
     #view-quarterly-tracker .qt-seg-thumb {
       position: absolute;
@@ -2735,16 +2736,17 @@
 
     /* Interactive 1:1 Pointer Bottom Sheet */
     /* Desktop Matrix View (exact visual-matrix-prototype layout, live-hydrated) */
-    .qt-dmx-shell { background: var(--qt-card); border: 1px solid var(--qt-sep-strong); border-radius: 16px; overflow: hidden; }
-    .qt-dmx-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .qt-dmx-shell { background: var(--qt-card); border: 1px solid var(--qt-sep-strong); border-radius: 14px; overflow: hidden; }
+    .qt-dmx-scroll { overflow: auto; max-height: calc(100dvh - 120px); -webkit-overflow-scrolling: touch; }
     table.qt-dmx { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
     table.qt-dmx thead th {
-      position: sticky; top: 0; z-index: 4;
+      position: sticky; top: 0; z-index: 8;
       background: var(--qt-card); color: var(--qt-l2);
       font-size: 10.5px; font-weight: 600; padding: 9px 6px;
       border-bottom: 1px solid var(--qt-sep-strong); text-align: center; white-space: nowrap;
+      box-shadow: 0 1px 0 var(--qt-sep-strong);
     }
-    table.qt-dmx thead th.qt-dc-name { text-align: left; padding-left: 14px; min-width: 196px; position: sticky; left: 0; z-index: 6; }
+    table.qt-dmx thead th.qt-dc-name { text-align: left; padding-left: 14px; min-width: 196px; position: sticky; top: 0; left: 0; z-index: 12; }
     table.qt-dmx thead th.qt-dc-acc { width: 68px; }
     table.qt-dmx thead th.qt-dc-det { text-align: left; min-width: 292px; padding-left: 10px; }
     table.qt-dmx thead th.is-sort { color: #38bdf8; }
@@ -2865,9 +2867,21 @@
     html[data-view-mode="desktop"] #qt-status-rail,
     html[data-view-mode="desktop"] #qt-benefit-rail,
     html[data-view-mode="desktop"] #qt-bank-rail,
+    html[data-view-mode="desktop"] #qt-bank-row,
     html[data-view-mode="desktop"] #qt-seg-view,
     html[data-view-mode="desktop"] #qt-btn-scope,
+    html[data-view-mode="desktop"] .qt-dmx-meta,
     html[data-view-mode="desktop"] .qt-dmx-cards-btn { display: none !important; }
+    html[data-view-mode="desktop"] #view-quarterly-tracker .qt-subdock {
+      flex-direction: row !important; align-items: center !important; justify-content: space-between !important;
+      padding: 6px 14px !important; gap: 12px !important;
+    }
+    html[data-view-mode="desktop"] #qt-subdock-meta { display: none !important; }
+    html[data-view-mode="desktop"] #qt-seg-quarter { width: 280px !important; flex: 0 0 280px !important; }
+    html[data-view-mode="desktop"] #qt-scroll-body { padding: 8px 12px 12px !important; gap: 8px !important; overflow: hidden !important; }
+    html[data-view-mode="desktop"] #qt-search-row { display: none !important; }
+    html[data-view-mode="desktop"] #qt-dmx-search-slot { display: flex !important; }
+    #qt-dmx-search-slot { display: none; align-items: center; gap: 7px; flex: 0 1 260px; height: 32px; background: var(--qt-fill); border-radius: 9px; padding: 0 10px; }
     #qt-sheet-scrim {
       position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.56);
       opacity: 0; pointer-events: none; will-change: opacity;
@@ -3835,9 +3849,9 @@
       </div>
     </header>
 
-    <!-- Apple Subdock: Quarter Spring Switcher & Date Simulator -->
+    <!-- Apple Subdock: Last & Current Quarter Switcher + Desktop Compact Search -->
     <div class="qt-subdock z-20">
-      <div class="flex items-center justify-between gap-2">
+      <div id="qt-subdock-meta" class="flex items-center justify-between gap-2">
         <button id="qt-btn-sim-toggle" onclick="qtToggleSimDrawer()" aria-expanded="false" class="qt-tap inline-flex items-center gap-1.5 text-[12px] font-semibold border-0 bg-transparent p-0" style="color:var(--qt-l2);">
           <span id="qt-date-dot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(--qt-green);"></span>
           <span id="qt-lbl-today-sub">Q4 2026 · Live</span>
@@ -3846,12 +3860,15 @@
         <span id="qt-fleet-caption" class="text-[11px] font-mono-apple font-semibold" style="color:var(--qt-l3);">34 Active Cards</span>
       </div>
 
-      <div class="qt-seg q4" id="qt-seg-quarter" role="tablist" aria-label="Quarter">
+      <div class="qt-seg q2" id="qt-seg-quarter" role="tablist" aria-label="Quarter">
         <div class="qt-seg-thumb" id="qt-thumb-quarter"></div>
-        <button class="qt-seg-btn qt-tap" data-q="Q1" onclick="qtSetQuarter('Q1')">Q1 · Jan–Mar</button>
-        <button class="qt-seg-btn qt-tap" data-q="Q2" onclick="qtSetQuarter('Q2')">Q2 · Apr–Jun</button>
         <button class="qt-seg-btn qt-tap" data-q="Q3" onclick="qtSetQuarter('Q3')">Q3 · Jul–Sep</button>
         <button class="qt-seg-btn qt-tap" data-q="Q4" onclick="qtSetQuarter('Q4')">Q4 · Oct–Dec</button>
+      </div>
+
+      <div id="qt-dmx-search-slot">
+        <svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0" style="color:var(--qt-l3);" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input id="qt-dmx-search-inp" type="search" placeholder="Search cards, last 4..." oninput="qtSetSearch(this.value)" style="border:0; background:transparent; color:var(--qt-l1); font-size:12.5px; width:100%; outline:none;">
       </div>
 
       <div class="qt-sim-drawer" id="qt-sim-drawer">
@@ -3873,7 +3890,7 @@
     <div id="qt-scroll-body" class="flex-1 overflow-y-auto px-3.5 pt-3 pb-24 no-scrollbar" style="display:flex; flex-direction:column; gap:11px;">
       <div class="qt-rail" id="qt-status-rail"></div>
 
-      <div style="display:flex; align-items:center; gap:8px;">
+      <div id="qt-search-row" style="display:flex; align-items:center; gap:8px;">
         <div style="flex:1; height:36px; background:var(--qt-fill); border-radius:11px; padding:0 10px; display:flex; align-items:center; gap:7px; min-width:0;">
           <svg aria-hidden="true" class="w-3.5 h-3.5 shrink-0" style="color:var(--qt-l3);" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
           <input id="qt-search-inp" type="search" placeholder="Card, last 4, bank, note..." oninput="qtSetSearch(this.value)" style="border:0; background:transparent; color:var(--qt-l1); font-size:13.5px; width:100%; outline:none;">
@@ -3887,7 +3904,7 @@
 
       <div class="qt-rail" id="qt-benefit-rail"></div>
 
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <div id="qt-bank-row" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
         <div id="qt-bank-rail" style="display:flex; align-items:center; gap:5px; overflow-x:auto; scrollbar-width:none;"></div>
         <button id="qt-btn-scope" onclick="qtToggleAllColumns()" class="qt-tap" style="border:1px solid var(--qt-sep); background:var(--qt-card); color:var(--qt-l2); height:26px; padding:0 9px; border-radius:7px; font-size:11px; font-weight:700; white-space:nowrap; flex-shrink:0;">5 Core</button>
       </div>
@@ -18998,6 +19015,21 @@
       const simBtn = document.getElementById('qt-btn-sim-toggle');
       if (simBtn) simBtn.setAttribute('aria-expanded', qtSt.simOpen ? 'true' : 'false');
 
+      const qSegEl = document.getElementById('qt-seg-quarter');
+      if (qSegEl) {
+        const curQNum = Number(qtQuarterFromYMD(todayYMD).slice(1)) || 4;
+        const prevQNum = curQNum === 1 ? 4 : curQNum - 1;
+        const qNames = { 1: 'Q1 · Jan–Mar', 2: 'Q2 · Apr–Jun', 3: 'Q3 · Jul–Sep', 4: 'Q4 · Oct–Dec' };
+        const pairKey = `${prevQNum}-${curQNum}`;
+        if (qSegEl.dataset.pair !== pairKey) {
+          qSegEl.dataset.pair = pairKey;
+          qSegEl.innerHTML = `<div class="qt-seg-thumb" id="qt-thumb-quarter"></div>`
+            + `<button class="qt-seg-btn qt-tap" data-q="Q${prevQNum}" onclick="qtSetQuarter('Q${prevQNum}')">${qNames[prevQNum]}</button>`
+            + `<button class="qt-seg-btn qt-tap" data-q="Q${curQNum}" onclick="qtSetQuarter('Q${curQNum}')">${qNames[curQNum]}</button>`;
+          if (typeof qtQThumb !== 'undefined' && qtQThumb) qtQThumb.thumb = document.getElementById('qt-thumb-quarter');
+        }
+        if (qtSt.quarter !== `Q${prevQNum}` && qtSt.quarter !== `Q${curQNum}`) qtSt.quarter = `Q${curQNum}`;
+      }
       document.querySelectorAll('#qt-seg-quarter .qt-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.q === qtSt.quarter));
       document.querySelectorAll('#qt-seg-view .qt-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.view === qtSt.viewMode));
       document.querySelectorAll('#view-quarterly-tracker .qt-sim-opt').forEach(b => {
@@ -19223,7 +19255,7 @@
           };
           wrap.innerHTML = `
             <div class="qt-dmx-shell">
-              <div style="display:flex; align-items:center; justify-content:space-between; padding:8px 14px; border-bottom:1px solid var(--qt-sep); font-size:11.5px; color:var(--qt-l3);">
+              <div class="qt-dmx-meta" style="display:flex; align-items:center; justify-content:space-between; padding:8px 14px; border-bottom:1px solid var(--qt-sep); font-size:11.5px; color:var(--qt-l3);">
                 <span>${list.length} cards · Sorted by ${escapeHtml(QT_BENEFITS.find(x => x.id === qtSt.sortCol)?.short || 'Cult Elite')}</span>
                 <button class="qt-tap qt-dmx-cards-btn" onclick="qtSetViewMode('cards')" style="border:1px solid var(--qt-sep); background:var(--qt-fill-2); color:var(--qt-l2); height:24px; padding:0 9px; border-radius:7px; font-size:11px; font-weight:600;">Cards View</button>
               </div>
