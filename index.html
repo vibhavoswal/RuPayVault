@@ -2880,6 +2880,17 @@
     html[data-view-mode="desktop"] #qt-seg-quarter { width: 280px !important; flex: 0 0 280px !important; }
     html[data-view-mode="desktop"] #qt-scroll-body { padding: 8px 12px 12px !important; gap: 8px !important; overflow: hidden !important; }
     html[data-view-mode="desktop"] #qt-search-row { display: none !important; }
+    html[data-view-mode="desktop"] #qt-header .qt-vp-pill { display: inline-flex !important; }
+    .qt-vp-pill { display: none; align-items: center; padding: 2px; border-radius: 9px; background: var(--qt-fill); gap: 2px; flex-shrink: 0; }
+    .qt-vp-pill button { border: 0; background: transparent; color: var(--qt-l2); font-size: 11px; font-weight: 600; height: 24px; padding: 0 9px; border-radius: 7px; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; white-space: nowrap; }
+    .qt-vp-pill button.active { background: var(--qt-card); color: var(--qt-l1); box-shadow: 0 1px 3px rgba(0,0,0,0.16); }
+    html[data-view-mode="desktop"] #qt-subdock-bar { display: none !important; }
+    html[data-view-mode="desktop"] #qt-header-mid { display: flex !important; }
+    #qt-header-mid { display: none; align-items: center; gap: 10px; flex: 1; justify-content: flex-end; min-width: 0; margin: 0 10px; }
+    html[data-view-mode="desktop"] .qt-dmx-scroll { max-height: calc(100dvh - 76px) !important; }
+    html[data-view-mode="desktop"] #qt-header #qt-seg-quarter { width: 236px !important; flex: 0 0 236px !important; height: 30px !important; }
+    html[data-view-mode="desktop"] #qt-header #qt-seg-quarter .qt-seg-btn { font-size: 11.5px !important; padding: 0 6px !important; }
+    html[data-view-mode="desktop"] #qt-header #qt-dmx-search-slot { flex: 0 1 200px !important; height: 30px !important; }
     html[data-view-mode="desktop"] #qt-dmx-edit-wrap { display: inline-flex !important; }
     #qt-dmx-edit-wrap { display: none; align-items: center; gap: 7px; cursor: pointer; user-select: none; font-size: 12px; font-weight: 600; color: var(--qt-l1); white-space: nowrap; }
     .qt-ie-inp {
@@ -3848,7 +3859,16 @@
           <span id="qt-capsule-brand-title" class="truncate max-w-[130px] sm:max-w-none">Quarterly Tracker</span>
           <svg aria-hidden="true" id="qt-capsule-chevron" class="w-4 h-4 text-[var(--theme-text-muted)] transition-transform duration-200 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>
         </button>
+
+        <!-- Desktop-only Mobile/Desktop quick switcher -->
+        <div class="qt-vp-pill" id="qt-vp-pill" role="tablist" aria-label="View Mode">
+          <button type="button" data-vm="mobile" onclick="setViewMode('mobile')">Mobile</button>
+          <button type="button" data-vm="desktop" class="active" onclick="setViewMode('desktop')">Desktop</button>
+        </div>
       </div>
+
+      <!-- Desktop inline controls slot (condensed single header bar) -->
+      <div id="qt-header-mid"></div>
 
       <!-- Right Cell: Reveal Card # + Sync Status Pill -->
       <div class="flex items-center gap-1.5 h-9 justify-end">
@@ -3864,7 +3884,7 @@
     </header>
 
     <!-- Apple Subdock: Last & Current Quarter Switcher + Desktop Compact Search -->
-    <div class="qt-subdock z-20">
+    <div id="qt-subdock-bar" class="qt-subdock z-20">
       <div id="qt-subdock-meta" class="flex items-center justify-between gap-2">
         <button id="qt-btn-sim-toggle" onclick="qtToggleSimDrawer()" aria-expanded="false" class="qt-tap inline-flex items-center gap-1.5 text-[12px] font-semibold border-0 bg-transparent p-0" style="color:var(--qt-l2);">
           <span id="qt-date-dot" class="w-1.5 h-1.5 rounded-full shrink-0" style="background:var(--qt-green);"></span>
@@ -10678,10 +10698,34 @@
       }
     }
 
+    function qtSyncHeaderSlot(mode) {
+      const mid = document.getElementById('qt-header-mid');
+      const sub = document.getElementById('qt-subdock-bar');
+      const qEl = document.getElementById('qt-seg-quarter');
+      const eEl = document.getElementById('qt-dmx-edit-wrap');
+      const sEl = document.getElementById('qt-dmx-search-slot');
+      if (!mid || !sub || !qEl) return;
+      if (mode === 'desktop') {
+        if (qEl.parentElement !== mid) mid.appendChild(qEl);
+        if (eEl && eEl.parentElement !== mid) mid.appendChild(eEl);
+        if (sEl && sEl.parentElement !== mid) mid.appendChild(sEl);
+      } else {
+        const meta = document.getElementById('qt-subdock-meta');
+        if (qEl.parentElement !== sub) {
+          if (meta && meta.nextSibling) sub.insertBefore(qEl, meta.nextSibling);
+          else sub.appendChild(qEl);
+        }
+        if (eEl && eEl.parentElement !== sub) sub.appendChild(eEl);
+        if (sEl && sEl.parentElement !== sub) sub.appendChild(sEl);
+      }
+      document.querySelectorAll('#qt-vp-pill button').forEach(b => b.classList.toggle('active', b.dataset.vm === mode));
+    }
+
     function setViewMode(mode) {
       const target = mode === 'desktop' ? 'desktop' : 'mobile';
       document.documentElement.setAttribute('data-view-mode', target);
       try { localStorage.setItem('rupay_view_mode', target); } catch (_) {}
+      qtSyncHeaderSlot(target);
       const lbl = document.getElementById('drawer-viewmode-label');
       if (lbl) lbl.textContent = target === 'desktop' ? 'Desktop' : 'Mobile';
       const btnM = document.getElementById('drawer-btn-mobile');
@@ -10706,6 +10750,7 @@
         if (st === 'desktop' || st === 'mobile') saved = st;
       } catch (_) {}
       document.documentElement.setAttribute('data-view-mode', saved);
+      qtSyncHeaderSlot(saved);
       if (saved === 'desktop' && typeof qtSt !== 'undefined') qtSt.viewMode = 'matrix';
       const lbl = document.getElementById('drawer-viewmode-label');
       if (lbl) lbl.textContent = saved === 'desktop' ? 'Desktop' : 'Mobile';
