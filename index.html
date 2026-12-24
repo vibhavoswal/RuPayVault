@@ -1377,7 +1377,8 @@
       html[data-view-mode="desktop"] #view-bank-accounts,
       html[data-view-mode="desktop"] #view-income-tracker,
       html[data-view-mode="desktop"] #view-quarterly-tracker {
-        max-width: min(1440px, 100%) !important;
+        max-width: none !important;
+        width: 100% !important;
         border-left: none !important;
         border-right: none !important;
         box-shadow: none !important;
@@ -2878,7 +2879,7 @@
     }
     html[data-view-mode="desktop"] #qt-subdock-meta { display: none !important; }
     html[data-view-mode="desktop"] #qt-seg-quarter { width: 280px !important; flex: 0 0 280px !important; }
-    html[data-view-mode="desktop"] #qt-scroll-body { padding: 8px 12px 12px !important; gap: 8px !important; overflow: hidden !important; }
+    html[data-view-mode="desktop"] #qt-scroll-body { padding: 14px 16px 16px !important; gap: 8px !important; overflow: hidden !important; }
     html[data-view-mode="desktop"] #qt-search-row { display: none !important; }
     html[data-view-mode="desktop"] #qt-header .qt-vp-pill { display: inline-flex !important; }
     .qt-vp-pill { display: none; align-items: center; padding: 2px; border-radius: 9px; background: var(--qt-fill); gap: 2px; flex-shrink: 0; }
@@ -2887,7 +2888,7 @@
     html[data-view-mode="desktop"] #qt-subdock-bar { display: none !important; }
     html[data-view-mode="desktop"] #qt-header-mid { display: flex !important; }
     #qt-header-mid { display: none; align-items: center; gap: 10px; flex: 1; justify-content: flex-end; min-width: 0; margin: 0 10px; }
-    html[data-view-mode="desktop"] .qt-dmx-scroll { max-height: calc(100dvh - 76px) !important; }
+    html[data-view-mode="desktop"] .qt-dmx-scroll { max-height: calc(100dvh - 86px) !important; }
     html[data-view-mode="desktop"] #qt-header #qt-seg-quarter { width: 236px !important; flex: 0 0 236px !important; height: 30px !important; }
     html[data-view-mode="desktop"] #qt-header #qt-seg-quarter .qt-seg-btn { font-size: 11.5px !important; padding: 0 6px !important; }
     html[data-view-mode="desktop"] #qt-header #qt-dmx-search-slot { flex: 0 1 200px !important; height: 30px !important; }
