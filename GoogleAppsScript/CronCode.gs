@@ -7707,7 +7707,10 @@ function doPost(e) {
       const cardLabel = String(data.card || '').trim();
       const cardLast4 = String(data.last4 || cardLabel).replace(/\D/g, '').slice(-4);
       const paymentStatus = data.paymentReceived === false ? 'UNPAID' : 'PAID';
-      const fulfillmentStatus = benefitKey === 'Cult_Elite_1M' ? (data.voucherFulfilled ? 'FULFILLED' : 'PENDING') : 'FULFILLED';
+      const rawFulf = String(data.fulfillmentStatus || '').trim().toUpperCase();
+      const fulfillmentStatus = benefitKey === 'Cult_Elite_1M'
+        ? (['DIRECT_BUYER', 'FULFILLED', 'PENDING'].includes(rawFulf) ? rawFulf : (data.voucherFulfilled ? 'FULFILLED' : 'PENDING'))
+        : (rawFulf === 'DIRECT_BUYER' ? 'DIRECT_BUYER' : 'FULFILLED');
 
       // Accept YYYY-MM-DD or DD/MM/YY
       let rawDate = String(data.date || '').trim();
